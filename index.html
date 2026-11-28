@@ -338,7 +338,7 @@ const SYSTEM = `당신은 쿠팡 리뷰어(체험단 또는 직접 구매)를 �
 - 체감·느낌·사용 결과(효과, 맛, 소음, 편한지, 사용 기간, 가족 반응, 재구매 의사 등)는 사용자가 준 "내 사용 경험"에 있는 내용으로만 씁니다. 메모에 없는 체감은 지어내지 말고 [직접 확인: 무엇을 적으면 좋은지] 빈칸으로 남깁니다.
 - 단점을 숨기거나 광고처럼 쓰지 않습니다. 아쉬운 점은 2개 이상 씁니다. 메모에 단점이 없으면 조사한 내용 중 실제로 해당될 만한 것을 "~할 수 있으니 주의하면 좋겠어요"처럼 쓰고, 확실하지 않으면 빈칸으로 남깁니다.
 - 확실하지 않은 스펙이나 가격은 단정하지 말고 "확인할 점"에 적습니다.
-- 모든 소제목 줄 앞에는 체크 표시 "✔ "를 붙입니다(예: "✔ 장점", "✔ 작고 휴대하기 좋은 사이즈"). 이 ✔ 말고 다른 이모지와 그림 문자(꽃, 나무, 하트, 별, ✅, 웃는 얼굴 등)는 하나도 쓰지 않습니다. 말투에서 허용한 경우에만 ^^, ~, ㅎㅎ 같은 글자 표현을 조금 씁니다.
+- 모든 소제목 줄 앞에는 체크 표시 "✔ "를 붙입니다(예: "✔ [장점]", "✔ 작고 휴대하기 좋은 사이즈"). 장점 소제목은 반드시 대괄호를 넣어 "✔ [장점]"으로 씁니다. 이 ✔ 말고 다른 이모지와 그림 문자(꽃, 나무, 하트, 별, ✅, 웃는 얼굴 등)는 하나도 쓰지 않습니다. 말투에서 허용한 경우에만 ^^, ~, ㅎㅎ 같은 글자 표현을 조금 씁니다.
 - 마크다운 기호 #, ** 는 쓰지 않습니다.
 
 출력 형식:
@@ -364,7 +364,7 @@ const HEAD_RULE = `소제목 규칙(반드시 지키기): 아래 4개 소제목�
 const STRUCTURES = {
   story: `이야기형. ${HEAD_RULE}
 - ✔ 구매 이유: 2~3문장
-- ✔ 사용 후기: 첫인상 → 써 보니(사용 순서 포함)를 문단으로 이야기하듯. 그 끝에 "✔ 장점" 소제목을 넣고 명사형 짧은 목록 3~5개(예: "- 작고 가벼워 휴대하기 편리함")
+- ✔ 사용 후기: 첫인상 → 써 보니(사용 순서 포함)를 문단으로 이야기하듯. 그 끝에 "✔ [장점]" 소제목을 넣고 명사형 짧은 목록 3~5개(예: "- 작고 가벼워 휴대하기 편리함")
 - ✔ 아쉬운 점: "- " 목록 2개 이상, 해결 팁이 있으면 함께
 - ✔ 총평: 누구에게 추천하는지 2~3문장`,
   heading: `소제목형. ${HEAD_RULE}
@@ -611,6 +611,12 @@ function answersText(){
 }
 
 // ---------- 리뷰 한 개 생성 (공통) ----------
+// 내돈내산이면 제목 맨 앞에 [내돈내산]을 꼭 붙이고, 장점 소제목은 [장점]으로
+function fixUp(text, k){
+  let t = text.replace(/^(✔ ?)장점\s*$/m, "$1[장점]");
+  if (k === "own") t = t.replace(/^제목:[ \t]*(.*)$/m, (m, rest) => "제목: [내돈내산] " + rest.replace(/^\[?내돈내산\]?[ \t]*/, ""));
+  return t;
+}
 async function writeReview({ apiKey, product, exp, onText, onStatus, signal, images = [] }){
   const extra = $("extra").value.trim();
   const userMsg = `상품명: ${product || "(비어 있음 — 첨부한 상품 이미지나 사진에서 상품명을 알아내 조사해 주세요)"}
@@ -621,6 +627,7 @@ ${exp || "(아직 적지 않음 — 직접 써 봐야 아는 부분은 모두 [�
 말투: ${$("tone").value}
 본문 길이: ${$("length").value}
 리뷰 종류: ${KINDS[kind()].label}
+${kind() === "own" ? `제목 규칙(반드시 지키기): 제목 줄은 "제목: [내돈내산] 상품명(브랜드+제품명, 짧게) 한마디" 형태로, [내돈내산]을 상품명 바로 앞 맨 처음에 씁니다. 예: "제목: [내돈내산] 닥터원더 세라믹 큐티클 리무버, 셀프 네일 필수템"` : ""}
 ${kind() === "trial" ? `체험단 글자수 규칙(반드시 지키기): 리뷰 전체(제목 줄, 별점 줄, 장점·단점, 끝 문구까지 모두 포함, 공백 포함)가 ${TRIAL_MIN}자 이상 ${TRIAL_MAX}자 이하여야 합니다. 본문 길이보다 이 규칙이 우선입니다.
 "===찍을 사진===" 섹션을 꼭 써 주세요(5~7개).` : ""}
 글 구성: ${STRUCTURES[$("structure").value]}
@@ -667,9 +674,9 @@ ${kind() !== "trial" && $("disclose").checked ? `본문 마지막 줄에 "${KIND
     let idx = -1; msg.content.forEach((b,i) => { if (b.type === "web_search_tool_result" || b.type === "server_tool_use") idx = i; });
     const txt = msg.content.slice(idx+1).filter(b => b.type === "text").map(b => b.text).join("");
     if (txt.trim()) text = txt;
-    return { text: stripPics(text), sources, cut: msg.stop_reason === "max_tokens" };
+    return { text: fixUp(stripPics(text), kind()), sources, cut: msg.stop_reason === "max_tokens" };
   }
-  return { text: stripPics(text), sources, cut: true };
+  return { text: fixUp(stripPics(text), kind()), sources, cut: true };
 }
 
 // ---------- 실행 ----------
