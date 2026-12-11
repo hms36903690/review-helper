@@ -68,6 +68,12 @@ details summary{cursor:pointer;font-weight:600;font-size:14px}
 .tabs button{background:transparent;color:var(--muted);font-weight:700;padding:10px}
 .tabs button[aria-selected="true"]{background:var(--accent);color:#fff}
 .q{margin-top:10px}
+.refine{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap}.refine input{flex:1 1 240px}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.chips button{font-size:13px;padding:6px 10px;border-radius:99px}
+.titles{display:flex;flex-direction:column;gap:6px;margin-top:10px}
+.titles button{text-align:left;font-weight:400;line-height:1.4}
+.nokey{margin-top:10px;font-size:13.5px}
 .q label{font-weight:600;font-size:14px;margin:10px 0 4px}
 .item{border:1px solid var(--line);border-radius:12px;padding:12px;margin-top:10px;background:var(--bg)}
 .item h4{margin:0 0 6px;font-size:15px;display:flex;justify-content:space-between;gap:8px;align-items:center}
@@ -249,6 +255,8 @@ details summary{cursor:pointer;font-weight:600;font-size:14px}
 
     <button class="primary" id="go">리뷰 만들기</button>
     <button class="ghost hidden" id="stopBtn" style="width:100%;margin-top:8px">멈추기</button>
+    <button class="ghost" id="promptBtn" style="width:100%;margin-top:8px">📋 API 키 없이 쓰기 — Claude 채팅용 요청문 복사</button>
+    <p class="hint nokey hidden" id="promptHint">복사했어요. <b>claude.ai 채팅창</b>에 붙여 넣고 보내면 웹 검색으로 조사해서 리뷰를 써 줘요(API 요금 없음). 사진이 있으면 채팅창에 직접 함께 올려 주세요. 다 쓴 리뷰는 복사해서 쿠팡에 붙이면 돼요.</p>
   </div>
 
   <div id="status"></div>
@@ -261,7 +269,15 @@ details summary{cursor:pointer;font-weight:600;font-size:14px}
     <div class="btns">
       <button class="ghost" id="copy">📋 리뷰 복사</button>
       <button class="ghost" id="again">🔄 다시 쓰기</button>
+      <button class="ghost" id="titleBtn">🏷️ 제목 후보 보기</button>
     </div>
+    <div id="titleBox" class="titles hidden"></div>
+    <label for="refineTxt" style="margin-top:14px">✨ 다듬기 <span class="hint">(눌러서 고르거나 직접 적어 주세요. 내가 고친 내용은 그대로 두고 고쳐요)</span></label>
+    <div class="chips" id="refineChips">
+      <button class="ghost">더 짧게</button><button class="ghost">더 자연스럽게</button><button class="ghost">문장을 짧게 끊어서</button>
+      <button class="ghost">더 다정한 말투로</button><button class="ghost">아쉬운 점을 더 솔직하게</button><button class="ghost" id="trialChip">체험단 글자수(200~700자) 맞추기</button>
+    </div>
+    <div class="refine"><input id="refineTxt" type="text" placeholder="예: 첫 문장을 더 눈에 띄게, 아이 키우는 집 입장으로"><button class="ghost" id="refineGo">다듬기</button></div>
   </div>
 
   <div id="photoCard" class="card hidden">
@@ -399,6 +415,7 @@ function syncKind(){
   $("discloseRow").classList.toggle("hidden", k === "trial"); // 체험단은 쿠팡이 체험단 문구를 자동으로 붙여 줌
   $("disclose").checked = store.get("review-helper-disclose2-" + k) !== "0"; // 기본: 체크됨
   $("trialGuide").classList.toggle("hidden", k !== "trial");
+  $("trialChip")?.classList.toggle("hidden", k !== "trial");
   const sel = $("length"); sel.innerHTML = "";
   for (const [v, t] of LENGTHS[k]){ const o = document.createElement("option"); o.value = v; o.textContent = t; sel.appendChild(o); }
   store.set(KIND_KEY, k);
@@ -621,10 +638,10 @@ function fixUp(text, k){
   if (k === "own") t = t.replace(/^제목:[ \t]*(.*)$/m, (m, rest) => "제목: [내돈내산] " + rest.replace(/^\[?내돈내산\]?[ \t]*/, ""));
   return t;
 }
-async function writeReview({ apiKey, product, exp, onText, onStatus, signal, images = [] }){
+function buildUserMsg(product, exp, hasImg){
   const extra = $("extra").value.trim();
-  const userMsg = `상품명: ${product || "(비어 있음 — 첨부한 상품 이미지나 사진에서 상품명을 알아내 조사해 주세요)"}
-${images.length ? "\n" + PHOTO_NOTE() + "\n" : ""}
+  return `상품명: ${product || "(비어 있음 — 첨부한 상품 이미지나 사진에서 상품명을 알아내 조사해 주세요)"}
+${hasImg ? "\n" + PHOTO_NOTE() + "\n" : ""}
 내 사용 경험:
 ${exp || "(아직 적지 않음 — 직접 써 봐야 아는 부분은 모두 [직접 확인: …] 빈칸으로 남겨 주세요)"}
 
@@ -638,7 +655,23 @@ ${kind() === "trial" ? `체험단 글자수 규칙(반드시 지키기): 리뷰 
 ${$("greeting").value.trim() ? `본문 첫 줄은 이 인사로 시작: "${$("greeting").value.trim()}"` : ""}
 ${extra ? "추가 요청: " + extra : ""}
 ${kind() !== "trial" && $("disclose").checked ? `본문 마지막 줄에 "${KINDS[kind()].line}" 를 넣어 주세요.` : ''}`;
-
+}
+// 다듬기 · 제목 후보 등 웹 검색 없이 한 번 부르는 스트림 (fallback 포함)
+async function streamText(apiKey, content, { signal, onText, effort = "low" } = {}){
+  const stream = client(apiKey).beta.messages.stream({
+    model: "claude-opus-5-5", max_tokens: 8000,
+    betas: ["server-side-fallback-2026-07-01"], fallbacks: "default",
+    output_config: { effort }, system: SYSTEM,
+    messages: [{ role: "user", content }],
+  }, { signal });
+  let text = "";
+  stream.on("text", (d) => { text += d; onText?.(text); });
+  const msg = await stream.finalMessage();
+  if (msg.stop_reason === "refusal") throw new Error("이 요청은 처리되지 않았어요. 요청을 바꿔서 다시 해 보세요.");
+  return { text: msg.content.filter(b => b.type === "text").map(b => b.text).join("") || text, cut: msg.stop_reason === "max_tokens" };
+}
+async function writeReview({ apiKey, product, exp, onText, onStatus, signal, images = [] }){
+  const userMsg = buildUserMsg(product, exp, images.length > 0);
   const c = client(apiKey);
   const messages = [{ role: "user", content: images.length ? [...images, { type: "text", text: userMsg }] : userMsg }];
   const sources = [];
@@ -689,6 +722,7 @@ function startRun(){
   running = true; abortCtl = new AbortController();
   $("go").disabled = true; $("stopBtn").classList.remove("hidden");
   ["resultCard","checkCard","srcCard","batchCard","photoCard"].forEach(id => $(id).classList.add("hidden"));
+  $("titleBox").classList.add("hidden");
 }
 function endRun(){ running = false; abortCtl = null; $("go").disabled = false; $("stopBtn").classList.add("hidden"); }
 $("stopBtn").onclick = () => abortCtl?.abort();
@@ -776,6 +810,108 @@ async function runMany(){
 $("go").onclick = () => mode === "one" ? runOne() : runMany();
 $("again").onclick = runOne;
 
+// ---------- 다듬기 ----------
+const nowText = () => { const o = $("out"); if (o.classList.contains("editor")) currentReview = o.innerText.replace(/\u00a0/g, " ").replace(/\n{3,}/g, "\n\n").trim(); return currentReview; };
+async function refine(req){
+  req = (req || "").trim(); if (!req || !nowText()) return;
+  const apiKey = getKey(); if (!apiKey || running) return;
+  const k = kind(), before = currentReview + currentRest;
+  running = true; abortCtl = new AbortController();
+  $("refineGo").disabled = $("go").disabled = true; $("stopBtn").classList.remove("hidden");
+  status("✨ 다듬는 중이에요…");
+  try {
+    const r = await streamText(apiKey,
+`아래는 내가 쓴 쿠팡 리뷰(${KINDS[k].label})입니다. 요청대로 고쳐서 전체를 다시 써 주세요.
+- 형식은 그대로: 제목: 줄, 별점: 줄, [구매 이유] [사용 후기] [아쉬운 점] [총평] 같은 소제목, ===찍을 사진=== / ===확인할 점=== 섹션.
+- 내가 이미 채워 넣은 경험은 지우거나 뜻을 바꾸지 마세요. 내가 적지 않은 체감·경험을 새로 지어내지 마세요. 노란 빈칸 [직접 확인: …]은 그대로 남기세요.
+- 이모지·그림 문자는 쓰지 마세요.
+${k === "trial" ? `- 체험단 글자수 규칙: 리뷰 전체(공백 포함)가 ${TRIAL_MIN}자 이상 ${TRIAL_MAX}자 이하.` : ""}
+[요청] ${req}
+
+[지금 리뷰]
+${before}`, { signal: abortCtl.signal, onText: (t) => render(t, true) });
+    const text = fixUp(stripPics(r.text), k);
+    render(text, false);
+    if (lastHistId) histUpdate(lastHistId, { text });
+    $("refineTxt").value = "";
+    status(r.cut ? "⚠️ 글이 길어 중간에 끊겼을 수 있어요." : "✨ 다듬었어요. 마음에 안 들면 다른 요청으로 다시 다듬어 보세요.");
+  } catch (e){ console.error(e); render(before, false); status("❌ " + errMsg(e), true); }
+  finally { endRun(); $("refineGo").disabled = false; }
+}
+$("refineGo").onclick = () => refine($("refineTxt").value);
+$("refineTxt").onkeydown = (e) => { if (e.key === "Enter" && !e.isComposing) refine($("refineTxt").value); };
+$("refineChips").onclick = (e) => { const b = e.target.closest("button"); if (b) refine(b.textContent); };
+
+// ---------- 제목 후보 ----------
+$("titleBtn").onclick = async () => {
+  if (!nowText()) return;
+  const apiKey = getKey(); if (!apiKey || running) return;
+  running = true; $("titleBtn").disabled = true; status("🏷️ 제목 후보를 만드는 중이에요…");
+  const k = kind();
+  try {
+    const msg = await client(apiKey).messages.create({
+      model: "claude-opus-5-5", max_tokens: 2000,
+      output_config: { effort: "low", format: { type: "json_schema", schema: {
+        type: "object", additionalProperties: false, required: ["titles"],
+        properties: { titles: { type: "array", items: { type: "string" } } } } } },
+      messages: [{ role: "user", content:
+`아래 쿠팡 리뷰에 어울리는 제목 후보 5개를 만들어 주세요.
+- 상품명(브랜드+제품명, 짧게)을 앞쪽에, 뒤에 리뷰 내용을 담은 한마디. 30자 안팎.
+- 과장·광고 문구·이모지 없이, 실제 써 본 사람이 붙일 법한 말투로. 리뷰에 없는 경험은 넣지 마세요.
+${k === "own" ? '- 모두 "[내돈내산] "으로 시작하게 해 주세요.' : ""}
+"제목:" 같은 머리말은 빼고 제목만 주세요.
+
+${currentReview}` }],
+    });
+    const txt = msg.content.filter(b => b.type === "text").map(b => b.text).join("");
+    const ts = (JSON.parse(txt).titles || []).map(t => stripPics(t).replace(/^제목:\s*/, "").trim()).filter(Boolean).slice(0, 5)
+      .map(t => k === "own" ? "[내돈내산] " + t.replace(/^\[?내돈내산\]?\s*/, "") : t);
+    const box = $("titleBox"); box.innerHTML = ""; box.classList.remove("hidden");
+    const p = document.createElement("p"); p.className = "hint"; p.style.margin = "0"; p.textContent = "마음에 드는 제목을 누르면 리뷰 제목이 바뀌어요.";
+    box.appendChild(p);
+    for (const t of ts){
+      const b = document.createElement("button"); b.className = "ghost"; b.textContent = t;
+      b.onclick = () => {
+        const cur = nowText();
+        const next = /^제목:.*$/m.test(cur) ? cur.replace(/^제목:.*$/m, "제목: " + t) : "제목: " + t + "\n" + cur;
+        render(next + currentRest, false);
+        if (lastHistId) histUpdate(lastHistId, { text: next + currentRest });
+        status("제목을 바꿨어요.");
+      };
+      box.appendChild(b);
+    }
+    status("🏷️ 제목 후보 " + ts.length + "개를 만들었어요.");
+  } catch (e){ console.error(e); status("❌ " + errMsg(e), true); }
+  finally { running = false; $("titleBtn").disabled = false; }
+};
+
+// ---------- API 키 없이 쓰기: Claude 채팅용 요청문 복사 ----------
+$("promptBtn").onclick = async () => {
+  let body;
+  if (mode === "one"){
+    const product = $("product").value.trim();
+    if (!product && !hasImages()){ status("상품명을 넣거나 상품 이미지를 넣어 주세요.", true); $("product").focus(); return; }
+    const ans = answersText();
+    const exp = [$("experience").value.trim(), ans ? "질문에 대한 내 답:\n" + ans : ""].filter(Boolean).join("\n\n");
+    body = buildUserMsg(product || "(비어 있음 — 함께 올린 상품 사진에서 상품명을 알아내 조사해 주세요)", exp, hasImages());
+    if (hasImages()) body = `(이 요청과 함께 사진을 올립니다: ${productImg ? "상품 이미지 1장" : ""}${productImg && photos.length ? ", " : ""}${photos.length ? `내가 직접 찍은 사진 ${photos.length}장` : ""})\n` + body;
+  } else {
+    const list = parseBatch();
+    if (!list.length){ status("상품 목록을 한 줄에 하나씩 넣어 주세요.", true); $("batch").focus(); return; }
+    body = list.map((it, i) => `■ ${i + 1}번\n` + buildUserMsg(it.product, it.exp, false)).join("\n\n") + "\n\n위 상품마다 리뷰를 하나씩, 번호 순서대로 써 주세요.";
+  }
+  const full = `아래 [규칙]을 지켜서 쿠팡 리뷰를 써 주세요. 웹 검색으로 상품 정보를 먼저 찾아본 뒤 쓰세요.\n\n[규칙]\n${SYSTEM}\n\n[요청]\n${body}`;
+  try { await navigator.clipboard.writeText(full); $("promptHint").classList.remove("hidden"); status("📋 Claude 채팅용 요청문을 복사했어요. claude.ai 채팅창에 붙여 넣으세요."); }
+  catch { status("복사가 안 됐어요. 다시 눌러 주세요.", true); }
+};
+
+// ---------- 입력 내용 임시 저장 (새로고침해도 남게) ----------
+const DRAFT = "review-helper-draft";
+const DRAFT_FIELDS = ["product", "experience", "batch", "extra"];
+try { const d = JSON.parse(store.get(DRAFT) || "{}"); DRAFT_FIELDS.forEach(f => { if (d[f] && !$(f).value) $(f).value = d[f]; }); } catch {}
+DRAFT_FIELDS.forEach(f => $(f).addEventListener("input", () => store.set(DRAFT, JSON.stringify(Object.fromEntries(DRAFT_FIELDS.map(x => [x, $(x).value]))))));
+$("batch").dispatchEvent(new Event("input"));
+
 // ---------- 화면 표시 ----------
 // 이모지·그림 문자는 모두 지움 (★☆ 같은 별 기호도 포함). 소제목용 체크 표시 ✔만 남김
 const stripPics = (t) => t.replace(/[\u2705\u2611\u2713\u2714]\uFE0F?/gu, "\u0000").replace(/[\p{Extended_Pictographic}★☆✩-✰️‍\u{1F3FB}-\u{1F3FF}]/gu, "").replace(/[ \t]+\n/g, "\n").replace(/\u0000\s*/g, "✔ ");
@@ -804,7 +940,7 @@ function fmt(t){
     .replace(/^(✔ ?[^\n]{1,40}|\[(?!직접 확인)[^\]\n]{1,20}\]|장점|단점|아쉬운 점|아쉬운점|총평|총 평|구매 이유|구매이유|사용 후기|사용후기|이런 분께 추천)$/gm, '<b class="hd">$1</b>');
 }
 // 복사할 때는 화면용 꾸밈 없이 원래 글 그대로
-let currentReview = "";
+let currentReview = "", currentRest = "";
 // 글을 바로 고칠 수 있게 만들기: 노란 빈칸은 노랗게, 고친 빈칸은 검정 글씨로
 function makeEditable(el, k, { countEl, leftEl, onChange }){
   try { el.contentEditable = "plaintext-only"; } catch {}
@@ -820,8 +956,11 @@ function makeEditable(el, k, { countEl, leftEl, onChange }){
     if (countEl) countEl.innerHTML = countHtml(t, k);
     if (changed && onChange){ clearTimeout(timer); timer = setTimeout(() => onChange(t), 800); }
   };
-  el.addEventListener("input", () => upd(true));
-  el.addEventListener("blur", () => { if (timer){ clearTimeout(timer); timer = null; onChange?.(getText()); } });
+  el._unbind?.();
+  const onInput = () => upd(true);
+  const onBlur = () => { if (timer){ clearTimeout(timer); timer = null; onChange?.(getText()); } };
+  el.addEventListener("input", onInput); el.addEventListener("blur", onBlur);
+  el._unbind = () => { clearTimeout(timer); el.removeEventListener("input", onInput); el.removeEventListener("blur", onBlur); };
   upd(false);
   return getText;
 }
@@ -839,6 +978,7 @@ function render(text, streaming){
   $("fillNotice").classList.toggle("hidden", !/\[직접 확인:/.test(review));
   if (!streaming){
     const rest = (photos ? "\n\n===찍을 사진===\n" + photos : "") + (checks ? "\n\n===확인할 점===\n" + checks : "");
+    currentRest = rest;
     const k = kind();
     const getText = makeEditable(out, k, { countEl: $("countLine"), leftEl: $("fillLeft"),
       onChange: (t) => { currentReview = t; if (lastHistId) histUpdate(lastHistId, { text: t + rest }); } });
