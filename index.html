@@ -429,7 +429,7 @@ body.book{--accent:#0f6b77;--accent-2:#e3f1f1}
           <button class="ghost" id="bkEditBtn">✏️ 직접 고치기</button>
           <button class="ghost danger" id="bkDelPost">🗑️ 이 글 지우기</button>
         </div>
-        <p class="hint" style="margin:8px 0 0">제목·본문을 서식(소제목·굵게)과 함께 복사합니다. 사진 자리는 [사진 1]처럼 표시됩니다. <a id="nvLink" class="hidden" href="https://blog.naver.com/GoBlogWrite.naver" target="_blank" rel="noopener noreferrer">새 창이 안 열리면 여기</a></p>
+        <p class="hint" style="margin:8px 0 0">제목·본문을 서식(소제목·굵게)과 함께 복사합니다. 사진 자리는 [사진 1]처럼 표시됩니다. <a id="nvLink" class="hidden" href="https://blog.naver.com/hms365?Redirect=Write&amp;categoryNo=0" target="_blank" rel="noopener noreferrer">새 창이 안 열리면 여기</a></p>
         <p class="hint hidden" id="bkDelAsk" style="margin:8px 0 0">정말 지울까요? 다시 한 번 누르면 지워져요.<span id="bkDelLib"> 내 서재에 저장된 이 서평도 함께 지워져요.</span> 조사 결과는 남아 있어서 <b>글만 다시 쓰기</b>로 새로 쓸 수 있어요.</p>
         <textarea id="bkEdit" class="hidden" style="min-height:360px;margin-top:10px;font-size:14.5px"></textarea>
         <label>제목 후보 <span class="hint">(눌러서 고르기)</span></label>
@@ -1702,7 +1702,7 @@ async function bkCopyPost(){
   try { await navigator.clipboard.write([new ClipboardItem({ "text/html": new Blob([bkToHtml()], { type: "text/html" }), "text/plain": new Blob([bkToPlain()], { type: "text/plain" }) })]); return true; }
   catch { try { await navigator.clipboard.writeText(bkToPlain()); return true; } catch { return false; } }
 }
-const NV_WRITE = "https://blog.naver.com/GoBlogWrite.naver";
+const NV_BLOG = "hms365", NV_WRITE = `https://blog.naver.com/${NV_BLOG}?Redirect=Write&categoryNo=0`;
 $("nvOpen").onclick = async () => {
   if (!BPOST){ bkStatus("먼저 서평 원고를 만들어 주세요.", true); return; }
   const ok = await bkCopyPost();
