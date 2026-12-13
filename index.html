@@ -393,7 +393,7 @@ body.book{--accent:#0f6b77;--accent-2:#e3f1f1}
       <label for="bkKeyword">검색 키워드 <span class="hint">(선택. 비우면 '책 제목 + 서평'으로 잡아요. 예: 데미안 줄거리)</span></label>
       <input id="bkKeyword" type="text" placeholder="예: 데미안 서평">
       <label for="bkBlog">블로그 이름 <span class="hint">(카드 이미지 아래에 들어가요)</span></label>
-      <input id="bkBlog" type="text" placeholder="예: 내 블로그 이름">
+      <input id="bkBlog" type="text" value="빛나는 지담지고" placeholder="예: 빛나는 지담지고">
     </details>
     <label class="check"><input type="checkbox" id="bkGift"> <span>출판사·서평단에서 <b>책을 무료로 받았어요</b> <span class="hint">(체크하면 글 맨 앞에 제공받았다는 문구를 넣어요 — 공정위 추천·보증 지침)</span></span></label>
     <button class="primary" id="bkGo" style="margin-top:14px">책 조사하고 서평 쓰기</button>
@@ -1412,6 +1412,7 @@ try { const d = JSON.parse(store.get(BK_DRAFT) || "{}"); BK_FIELDS.forEach(k => 
 // 분량은 앱을 열 때마다 '보통'으로 시작(저장된 예전 값이 목록에 없으면 빈칸이 되던 문제도 막음)
 const bkLenFix = () => { if (![...$("bkLen").options].some(o => o.value === $("bkLen").value)) $("bkLen").value = "2500"; };
 $("bkLen").value = "2500";
+if (!$("bkBlog").value.trim()) $("bkBlog").value = "빛나는 지담지고";
 const bkSaveDraft = () => store.set(BK_DRAFT, JSON.stringify(Object.fromEntries(BK_FIELDS.map(f => [f, $(f).value]))));
 BK_FIELDS.forEach(k => { $(k).addEventListener("input", bkSaveDraft); $(k).addEventListener("change", bkSaveDraft); });
 
