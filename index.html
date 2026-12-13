@@ -155,6 +155,7 @@ body.book{--accent:#0f6b77;--accent-2:#e3f1f1}
 .nv ol{margin:8px 0 0;padding-left:0;list-style:none;counter-reset:s}
 .nv li{counter-increment:s;display:flex;gap:10px;align-items:flex-start;padding:9px 0;border-top:1px dashed var(--line)}
 .nv li::before{content:counter(s);flex:none;width:24px;height:24px;border-radius:50%;background:#03c75a;color:#fff;font-weight:700;font-size:13px;display:grid;place-items:center;margin-top:2px}
+.nv .cp-send{margin:10px 0 0;padding:10px 12px;border-radius:10px;background:var(--card);border:1px solid var(--line)}
 .nv li>div{flex:1;min-width:0}
 .nv li p{margin:2px 0 6px;font-size:13.5px;color:var(--muted)}
 .nv .go{background:#03c75a;border-color:#03c75a;color:#fff;font-weight:700}
@@ -453,7 +454,14 @@ body.book{--accent:#0f6b77;--accent-2:#e3f1f1}
 
         <div class="nv" id="nvBox">
           <h3>📅 네이버 블로그에 올리기 · 예약 발행</h3>
-          <p class="hint" style="margin:0">순서대로 누르면 돼요. 네이버는 다른 앱이 대신 로그인해서 올리는 걸 막아 두어서, 붙여 넣기와 발행 버튼은 직접 눌러야 해요.</p>
+          <p class="hint" style="margin:0">발행 버튼은 언제나 직접 눌러요. 컴퓨터에 블로그 조종석이 있으면 임시저장까지 맡길 수 있어요.</p>
+          <div class="cp-send">
+            <b>🤖 블로그 조종석으로 임시저장</b>
+            <p class="hint" style="margin:4px 0 8px">컴퓨터에서 블로그 조종석을 켜 두었다면 이 버튼 하나로 제목·본문·카드 이미지가 네이버 <b>임시저장</b>까지 들어가요. 발행·예약은 하지 않으니 네이버에서 고친 뒤 직접 발행하세요. 처음에 크롬이 "로컬 네트워크 접근"을 물으면 허용해 주세요.</p>
+            <button class="ghost go" id="nvPilot">🤖 블로그 조종석으로 보내기 (임시저장)</button>
+            <button class="ghost small hidden" id="nvPilotFile">⬇️ 파일로 받기 (.json)</button>
+          </div>
+          <p class="hint" style="margin:10px 0 0">조종석이 없으면 아래 순서대로 직접 올려요.</p>
           <ol>
             <li><div><b>예약할 날짜·시간 정하기</b>
               <p>네이버 예약은 10분 단위예요. 정해 두면 마지막에 그대로 입력하면 되고, 내 서재에도 일정이 남아요.</p>
@@ -1819,6 +1827,41 @@ $("nvOpen").onclick = async () => {
   bkStatus(ok ? "📋 본문을 복사했어요(제목 빼고). 네이버 글쓰기 화면의 본문 칸을 누르고 Ctrl+V 하세요. 로그인 화면이 나오면 로그인 후 다시 눌러 주세요."
     : "복사가 막혔어요. 원고 탭에서 '블로그용으로 복사'를 눌러 주세요.", !ok);
 };
+const PILOT_URL = "http://localhost:4123/api/import", PILOT_NAME = { thumb: "썸네일", q0: "인용", core: "핵심" };
+function pilotPayload(){
+  const { lines } = bkParsePost(), used = new Set();
+  lines.forEach(l => { const m = l.trim().match(/^\[이미지:\s*([^\]]+)\]$/); if (m && BK_IMGKEY[m[1].trim()]) used.add(BK_IMGKEY[m[1].trim()]); });
+  const images = {}; bkCards.forEach(c => { if (used.has(c.key) && PILOT_NAME[c.key]) images[PILOT_NAME[c.key]] = c.cv.toDataURL("image/jpeg", 0.85); });
+  const last = lines.slice().reverse().find(l => /^#\S/.test(l.trim()) && (l.match(/#/g) || []).length > 2);
+  const tags = [...new Set((last || bkArr(BA?.hashtags).join(" ")).match(/#[^\s#]+/g) || [])].map(t => t.slice(1)).slice(0, 30);
+  return { title: BTITLES[BTI] || "", body: lines.join("\n").trim(), tags, images, schedule: BSCHED || undefined, source: "bookreview" };
+}
+function pilotFile(){
+  const p = pilotPayload(), a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(p)], { type: "application/json" }));
+  a.download = (p.title || "서평").replace(/[\\/:*?"<>|]/g, " ").slice(0, 60) + ".json"; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+}
+let pilotWarned = false;
+$("nvPilot").onclick = async () => {
+  if (!BPOST){ bkStatus("먼저 서평 원고를 만들어 주세요.", true); return; }
+  const guide = bkParsePost().lines.filter(l => l.trim().startsWith("✍")).length;
+  if (guide && !pilotWarned){ pilotWarned = true; bkStatus(`✍ 안내 줄이 ${guide}개 남아 있어요. 내 경험으로 채우면 더 좋은 글이 돼요. 그대로 보내려면 한 번 더 누르세요(안내 줄은 빼고 저장돼요).`, true); return; }
+  pilotWarned = false;
+  const btn = $("nvPilot"); btn.disabled = true; bkStatus("🤖 블로그 조종석으로 보내는 중…");
+  try {
+    const r = await fetch(PILOT_URL, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(pilotPayload()) });
+    const j = await r.json().catch(() => ({}));
+    if (r.status === 409) bkStatus("조종석이 다른 작업을 하는 중이에요. 끝난 뒤 다시 눌러 주세요.", true);
+    else if (!r.ok) bkStatus("조종석이 원고를 받지 못했어요: " + (j.error || r.status), true);
+    else { $("nvPilotFile").classList.add("hidden");
+      bkStatus(`✅ 조종석이 받았어요(작업 ${j.id}번${j.images ? ", 사진 " + j.images + "장" : ""}). 조종석 화면에서 진행을 보고, 끝나면 네이버 [글쓰기] → 임시저장 글을 열어 고친 뒤 발행하세요. 태그는 네이버에서 직접 넣어 주세요.`); }
+  } catch {
+    $("nvPilotFile").classList.remove("hidden");
+    bkStatus("조종석에 닿지 않았어요. 컴퓨터에서 조종석이 켜져 있는지, 크롬의 '로컬 네트워크 접근'을 허용했는지 확인해 주세요. 안 되면 '파일로 받기'로 받아 조종석의 '받은 파일 가져오기'에 넣으세요.", true);
+  } finally { btn.disabled = false; }
+};
+$("nvPilotFile").onclick = () => { if (!BPOST) return; pilotFile(); bkStatus("⬇️ 파일을 받았어요. 조종석 '최근 작업' 아래 '받은 파일(.json) 가져오기'에 넣어 주세요."); };
 $("nvTitle").onclick = async () => { const t = BTITLES[BTI] || ""; if (!t) return; try { await navigator.clipboard.writeText(t); bkStatus("🏷️ 제목을 복사했어요: " + t); } catch { bkStatus("복사가 막혔어요.", true); } };
 $("nvTags").onclick = async () => {
   const last = BPOST.trim().split("\n").reverse().find(l => /^#\S/.test(l.trim()) && (l.match(/#/g) || []).length > 2);
