@@ -388,7 +388,7 @@ body.book{--accent:#0f6b77;--accent-2:#e3f1f1}
       <div><label for="bkTone">글의 결</label><select id="bkTone">
         <option value="warm">따뜻한 에세이형</option><option value="info">핵심 정리 정보형</option><option value="action">삶에 적용하는 실천형</option><option value="calm">담백한 서평형</option></select></div>
       <div><label for="bkLen">분량</label><select id="bkLen">
-        <option value="2000">짧게 (약 2,000자)</option><option value="3500" selected>보통 (약 3,500자)</option><option value="5000">길게 (약 5,000자)</option></select></div>
+        <option value="1500">짧게 (약 1,500자)</option><option value="2500" selected>보통 (약 2,500자 · 추천)</option><option value="3500">자세히 (약 3,500자)</option></select></div>
     </div>
     <details style="margin-top:12px">
       <summary style="font-weight:600;font-size:14px;cursor:pointer">정확도를 높이는 재료 더 넣기</summary>
@@ -398,9 +398,12 @@ body.book{--accent:#0f6b77;--accent-2:#e3f1f1}
       <textarea id="bkIntro" style="min-height:70px"></textarea>
       <label for="bkReader">이 글을 읽을 사람</label>
       <input id="bkReader" type="text" placeholder="예: 번아웃을 겪는 30대 직장인">
+      <label for="bkKeyword">검색 키워드 <span class="hint">(선택. 비우면 '책 제목 + 서평'으로 잡아요. 예: 데미안 줄거리)</span></label>
+      <input id="bkKeyword" type="text" placeholder="예: 데미안 서평">
       <label for="bkBlog">블로그 이름 <span class="hint">(카드 이미지 아래에 들어가요)</span></label>
       <input id="bkBlog" type="text" placeholder="예: 내 블로그 이름">
     </details>
+    <label class="check"><input type="checkbox" id="bkGift"> <span>출판사·서평단에서 <b>책을 무료로 받았어요</b> <span class="hint">(체크하면 글 맨 앞에 제공받았다는 문구를 넣어요 — 공정위 추천·보증 지침)</span></span></label>
     <button class="primary" id="bkGo" style="margin-top:14px">책 조사하고 서평 쓰기</button>
     <div class="row" style="margin-top:8px"><button class="ghost" id="bkGoA">조사만 다시</button><button class="ghost" id="bkGoW">글만 다시 쓰기</button></div>
     <button class="ghost hidden" id="bkStop" style="width:100%;margin-top:8px">멈추기</button>
@@ -437,6 +440,10 @@ body.book{--accent:#0f6b77;--accent-2:#e3f1f1}
         <textarea id="bkEdit" class="hidden" style="min-height:360px;margin-top:10px;font-size:14.5px"></textarea>
         <label>제목 후보 <span class="hint">(눌러서 고르기)</span></label>
         <div class="titles" id="bkTitles" style="margin-top:0"></div>
+        <details class="item" id="bkCheckBox" open style="margin-top:12px">
+          <summary style="cursor:pointer;font-weight:700;font-size:14.5px">📋 네이버 글쓰기 점검 <span id="bkCheckSum" class="hint"></span></summary>
+          <ul id="bkCheck" style="margin:8px 0 0;padding-left:4px;list-style:none;font-size:14px"></ul>
+        </details>
         <article class="post" id="bkPost"></article>
         <label for="bkRefineTxt" style="margin-top:14px">✨ 다듬기</label>
         <div class="chips" id="bkChips">
@@ -1402,7 +1409,7 @@ $("installHelpClose").onclick = () => $("installHelp").classList.add("hidden");
 // 📚 책 서평 (네이버 블로그용) — 쿠팡 리뷰와 완전히 따로 동작
 // =====================================================================
 const BK_DRAFT = "review-helper-book-draft", BK_LIB = "review-helper-books", APP_KEY = "review-helper-app";
-const BK_FIELDS = ["bkTitle","bkAuthor","bkNote","bkTone","bkLen","bkQuotes","bkIntro","bkReader","bkBlog"];
+const BK_FIELDS = ["bkTitle","bkAuthor","bkNote","bkTone","bkLen","bkQuotes","bkIntro","bkReader","bkBlog","bkKeyword"];
 const BV = (id) => $(id).value.trim();
 const bkArr = (v) => Array.isArray(v) ? v : [];
 let bkCover = null, bkCoverImg = null, BA = null, BPOST = "", BTITLES = [], BTI = 0, bkTheme = 0, bkCards = [], bkCurId = null, bkCtl = null, bkBusy = false, bkSources = [];
@@ -1424,6 +1431,8 @@ $("appSw").onclick = (e) => { const b = e.target.closest("button"); if (b) setAp
 function bkStatus(m, err = false){ const s = $("bkStatus"); s.textContent = m; s.style.color = err ? "var(--bad)" : "var(--accent)"; }
 function bkSetBusy(b){ bkBusy = b; ["bkGo","bkGoA","bkGoW","bkRefineGo"].forEach(id => $(id).disabled = b); $("bkStop").classList.toggle("hidden", !b); }
 $("bkStop").onclick = () => bkCtl?.abort();
+$("bkGift").checked = store.get("review-helper-book-gift") === "1";
+$("bkGift").onchange = () => store.set("review-helper-book-gift", $("bkGift").checked ? "1" : "");
 
 // ---------- 탭 ----------
 function bkTab(t){
@@ -1486,8 +1495,27 @@ ${bkCover ? "첨부한 이미지는 이 책의 표지입니다. 표지의 글자
 "critique":"아쉬운 점이나 다른 시각 2~3문장 (균형 잡힌 리뷰를 위해)",
 "related":[{"title":"","author":"","why":""}],
 "keywords":["네이버 검색 키워드 6~8개 (예: 책제목 서평, 책제목 줄거리)"],"hashtags":["#로 시작하는 해시태그 10개"],
-"titleIdeas":["네이버 블로그 제목 5개: 검색 키워드(책 제목)를 앞쪽에 두고, 낚시성 과장 없이 읽고 싶게"]}
+"titleIdeas":["네이버 블로그 제목 5개: 25~35자, 검색 키워드(책 제목)를 앞쪽에 두고, 낚시성 과장·특수문자 없이 읽고 싶게"]}
 coreMessages 3~5개, quotes 3~5개, lessons 3개, related 3개.`;
+}
+
+// 네이버 검색이 좋게 보는 글(경험·정보·독창성·가독성)과 블로그 운영정책·저작권·공정위 지침을 함께 지키는 규칙
+const BK_GIFT_LINE = "※ 이 글은 출판사(서평단)로부터 도서를 무료로 제공받아 직접 읽고 솔직하게 쓴 후기입니다.";
+const bkKeyword = () => BV("bkKeyword") || `${(BA?.identified?.title) || BV("bkTitle")} 서평`;
+function bkNaverRules(){
+  const kw = bkKeyword();
+  return `[네이버 블로그 정책·검색 품질 규칙 — 반드시 지키기]
+1) 직접 경험이 가장 중요합니다(네이버는 실제로 읽은 사람의 경험·생각이 담긴 글을 좋게 봅니다). 글쓴이의 감상·경험은 제공된 것만 1인칭으로 구체적으로 쓰고, 없는 경험은 지어내지 말고 "✍ " 안내 줄로 자리를 남기세요.
+2) 독창성: 출판사 책 소개·다른 블로그 글의 문장 구조를 따라 쓰지 말고, 글쓴이의 관점으로 새로 쓰세요. 다른 사람의 리뷰를 인용하지 마세요.
+3) 저작권: 책 속 문장 인용은 글 전체에서 2~3곳, 한 곳에 1~2문장(100자 안팎)까지만. 인용 뒤에 출처(책 제목·쪽수를 알면 쪽수)를 밝히세요. 줄거리 전체·목차 전체를 옮기지 마세요. 원문을 확인하지 못한 문장은 인용 표시(> ) 없이 "책의 메시지를 풀어 보면"처럼 풀어 쓰세요.
+4) 검색 키워드 "${kw}": 제목 앞쪽에 한 번, 도입 첫 2문장 안에 한 번, 본문에 자연스럽게 2~3번 더(전체 3~5번). 같은 단어를 억지로 반복하거나 키워드만 나열하지 마세요(어뷰징으로 낮게 평가됩니다).
+5) 제목: 25~35자, 키워드를 앞쪽에. 낚시성·과장 표현(충격, 역대급, 무조건, 인생책 강요, 100%) 금지. 특수문자 남발 금지.
+6) 도입: 첫 3~4문장 안에 "이 책이 어떤 책이고, 누구에게 무엇을 주는지"를 먼저 말해 검색한 사람의 궁금증을 바로 풀어 주세요.
+7) 정보: 책 기본 정보(저자·출판사·출간 연도, 확인된 것만)와 핵심 내용, 추천 대상, 아쉬운 점을 균형 있게. 확인 안 된 사실은 쓰지 마세요. 소설은 결말 스포일러 금지.
+8) 가독성: 소제목 4~6개, 문단은 2~3문장, 모바일에서 한 화면에 한 생각. 중요한 구절은 **굵게**(소제목마다 한 번 이하).
+9) 광고·외부 링크·구매 유도(최저가, 구매 링크, 쿠폰) 넣지 마세요. 이모지는 쓰지 마세요(✍ 안내만 예외).
+10) 해시태그: 마지막 줄에 글과 직접 관련된 것만 5~8개(책 제목, 저자, 장르, 주제어). 상관없는 인기 태그 금지.${$("bkGift").checked ? `
+11) 공정위 추천·보증 지침: 본문 맨 첫 줄(제목 다음 줄)에 이 문구를 그대로 넣으세요: "${BK_GIFT_LINE}"` : ""}`;
 }
 function bkWritePrompt(){
   const t = BA.identified || {};
@@ -1502,17 +1530,15 @@ function bkWritePrompt(){
 [분석 자료 JSON]
 ${JSON.stringify(BA)}
 
+${bkNaverRules()}
+
 [쓰는 법]
-- 첫 줄: "제목: " 뒤에 블로그 제목 하나 (책 제목을 앞쪽에).
-- 도입: 독자가 공감할 질문이나 장면으로 시작해 왜 이 책을 읽어야 하는지 3~4문장.
-- 소제목은 줄 맨 앞에 "## "를 붙여 한 줄로. 추천 구성: 책 소개(저자·배경) / 어떤 이야기인가 / 마음에 남은 문장 / 이 책이 건네는 질문·핵심 / 삶에 적용하기 / 아쉬운 점 / 이런 분께 권해요 / 마치며.
-- 인용은 줄 맨 앞에 "> "를 붙이고, source가 "요약"인 것은 원문인 척하지 말고 "책의 메시지를 풀어 보면" 식으로 소개하세요.
-- 이미지는 글 전체에 2~3개만 넣습니다(이미지가 많으면 읽기 번거로워요). 아래 표시를 한 줄에 단독으로, 각각 한 번씩만 쓰세요: [이미지:썸네일] (도입 바로 뒤, 꼭 넣기), [이미지:인용] (마음에 남은 문장 부분, 꼭 넣기), [이미지:핵심] (핵심 부분, 본문이 3,000자 이상일 때만). 이 밖의 이미지 표시는 쓰지 마세요.
-- 글쓴이의 실제 경험은 제공된 것만 쓰세요. 제공되지 않았다면 경험을 지어내지 말고, 개인 경험이 들어가면 좋을 자리 1~2곳에 "✍ " 로 시작하는 한 줄 안내(예: ✍ 여기에 이 문장을 읽고 떠오른 나의 경험을 한두 줄 적어 보세요)를 넣으세요.
-- 다른 사람의 리뷰나 후기를 인용하지 말고, 글쓴이가 직접 읽고 쓴 글로 쓰세요.
-- 문단은 2~4문장으로 짧게, 모바일에서 읽기 쉽게. 중요한 구절은 **굵게** (한 소제목에 한 번 정도).
-- 과장·광고 문구·근거 없는 단정 금지. 이모지는 쓰지 마세요(✍ 안내만 예외).
-- 마지막 줄: 해시태그 10개를 한 줄에.
+- 첫 줄: "제목: " 뒤에 블로그 제목 하나.
+- 소제목은 줄 맨 앞에 "## "를 붙여 한 줄로. 추천 구성(4~6개로 골라 쓰기): 이 책을 고른 이유 / 책 소개(저자·배경) / 어떤 이야기인가(핵심 내용) / 마음에 남은 문장 / 내 삶에 적용해 본 것 / 아쉬운 점 / 이런 분께 권해요.
+- 마무리는 소제목 없이 2~3문장으로, 글쓴이의 한 줄 평으로 끝내세요.
+- 인용은 줄 맨 앞에 "> "를 붙이고 바로 다음 줄에 출처를 쓰세요(예: (『데미안』, 123쪽) — 쪽수를 모르면 책 제목만).
+- 이미지는 글 전체에 2~3개만. 아래 표시를 한 줄에 단독으로, 각각 한 번씩만: [이미지:썸네일] (도입 바로 뒤, 꼭 넣기), [이미지:인용] (마음에 남은 문장 부분, 꼭 넣기), [이미지:핵심] (분량이 3,500자일 때만). 이 밖의 이미지 표시는 쓰지 마세요.
+- "✍ " 안내 줄은 경험이 들어가면 좋을 자리 1~2곳에만(예: ✍ 여기에 이 문장을 읽고 떠오른 나의 경험을 한두 줄 적어 보세요). 경험이 충분히 제공됐다면 넣지 마세요.
 마크다운은 ##, >, ** 만 쓰고 다른 서식은 쓰지 마세요.`;
 }
 function bkFullPrompt(){
@@ -1533,14 +1559,11 @@ ${bkCover ? "(표지 이미지를 함께 첨부합니다)\n" : ""}
 [읽을 사람] ${BV("bkReader") || "이 책이 궁금한 일반 독자"}
 [나의 실제 감상·경험] ${BV("bkNote") || "(없음)"}
 
-- 블로그 제목 후보 5개 (책 제목을 앞쪽에, 과장 없이 읽고 싶게)를 먼저 보여 주세요.
-- 도입: 독자가 공감할 질문이나 장면으로 시작해 왜 이 책을 읽어야 하는지 3~4문장.
-- 구성: 책 소개(저자·배경) / 어떤 이야기인가 / 마음에 남은 문장 / 이 책이 건네는 질문·핵심 / 삶에 적용하기(오늘 해볼 구체적 행동) / 아쉬운 점 / 이런 분께 권해요 / 마치며.
-- 이미지는 글 전체에 2~3개만: 도입 뒤 【여기에 썸네일 이미지】, 마음에 남은 문장 부분 【여기에 인용 카드】, 글이 길 때만 핵심 부분 【여기에 핵심 정리 이미지】. 그 밖에는 이미지 자리를 넣지 마세요.
-- 나의 경험은 제공된 것만 쓰고, 없으면 지어내지 말고 "✍ 여기에 나의 경험을 적어 보세요" 자리만 남기세요.
-- 다른 사람의 리뷰를 인용하지 말고 내가 직접 읽고 쓴 글로 쓰세요. 이모지는 쓰지 마세요.
-- 문단은 2~4문장으로 짧게, 모바일에서 읽기 쉽게. 과장·광고 문구 금지.
-- 마지막 줄에 해시태그 10개.`;
+${bkNaverRules()}
+
+- 블로그 제목 후보 5개를 먼저 보여 주세요.
+- 구성(소제목 4~6개로 골라 쓰기): 이 책을 고른 이유 / 책 소개(저자·배경) / 어떤 이야기인가 / 마음에 남은 문장 / 내 삶에 적용해 본 것 / 아쉬운 점 / 이런 분께 권해요. 마무리는 2~3문장의 한 줄 평.
+- 이미지는 글 전체에 2~3개만: 도입 뒤 【여기에 썸네일 이미지】, 마음에 남은 문장 부분 【여기에 인용 카드】, 글이 길 때만 핵심 부분 【여기에 핵심 정리 이미지】. 직접 찍은 책 사진이 있으면 썸네일 대신 쓰면 더 좋아요.`;
 }
 
 // ---------- Claude 부르기 (웹 검색 포함 가능) ----------
@@ -1604,14 +1627,17 @@ async function bkRunWrite(req, base){
   bkCtl = new AbortController(); bkTab("post");
   bkStatus(base ? "✨ 다듬는 중이에요…" : "✍️ 서평을 쓰는 중… 첫 문장이 나오기까지 조금 걸려요");
   const prompt = base ? `아래는 지금까지 쓴 네이버 블로그 서평입니다. 요청대로 고쳐서 전체를 다시 쓰세요. 형식(제목: 첫 줄, ##, >, [이미지:..] 표시, ✍ 안내, 마지막 해시태그 줄)은 그대로 유지하세요. 글쓴이가 채워 넣은 경험은 지우지 말고, 없는 경험은 지어내지 마세요. 이모지는 쓰지 마세요.
+${bkNaverRules()}
 [요청] ${req}
 [참고 분석 JSON] ${JSON.stringify(BA)}
 [현재 원고]
 ${base}` : bkWritePrompt();
   const before = BPOST;
   try {
-    const r = await bkCall(prompt, { signal: bkCtl.signal, onText: (t) => { BPOST = t; bkRenderPost(); } });
-    BPOST = r.text.trim(); bkRenderPost();
+    const r = await bkCall(prompt, { signal: bkCtl.signal, effort: base ? "medium" : "high", onText: (t) => { BPOST = t; bkRenderPost(); } });
+    BPOST = r.text.trim();
+    if ($("bkGift").checked && !BPOST.includes("제공받아")){ const ls = BPOST.split("\n"); const at = ls[0]?.startsWith("제목:") ? 1 : 0; ls.splice(at, 0, BK_GIFT_LINE, ""); BPOST = ls.join("\n"); }
+    bkRenderPost();
     if (bkCurId) bkSaveLib(true);
     bkStatus(r.cut ? "⚠️ 글이 길어 중간에 끊겼어요. 분량을 줄여 다시 써 보세요." : base ? "✨ 다듬었어요." : "원고 완성 — 확인하고 다듬어 보세요. 마음에 들면 '내 서재에 저장'을 눌러 주세요.");
   } catch (e){ console.error(e); if (base){ BPOST = before; bkRenderPost(); } bkStatus("❌ " + errMsg(e), true); }
@@ -1659,7 +1685,7 @@ function bkRenderPost(){
     if (/^#\S/.test(l) && (l.match(/#/g) || []).length > 2){ flush(); h += `<p class="tags">${escapeHtml(l)}</p>`; continue; }
     para.push(l);
   }
-  flush(); $("bkPost").innerHTML = h; nvShow();
+  flush(); $("bkPost").innerHTML = h; nvShow(); bkCheck();
   if ($("bkEdit").classList.contains("hidden")) $("bkEdit").value = BPOST;
 }
 $("bkTitles").onclick = (e) => { const b = e.target.closest("button"); if (!b) return; BTI = +b.dataset.i; bkRenderPost(); if (bkCurId) bkSaveLib(true); };
@@ -1692,6 +1718,47 @@ $("bkCopyRich").onclick = async () => {
   catch { try { await navigator.clipboard.writeText(bkToPlain()); bkStatus("📋 텍스트로 복사했어요."); } catch { bkStatus("복사가 막혔어요. 원고를 드래그해서 복사해 주세요.", true); } }
 };
 
+
+// ---------- 네이버 글쓰기 점검 (정책·검색 품질) ----------
+function bkCheck(){
+  const { title, lines } = bkParsePost();
+  const T = BTITLES[BTI] || title || "", body = lines.join("\n");
+  const plain = body.replace(/^\[이미지:[^\]]*\]$/gm, "").replace(/\*\*/g, "");
+  const n = [...plain.replace(/\s+/g, " ").trim()].length;
+  const book = (BA?.identified?.title || BV("bkTitle") || "").trim();
+  const kw = bkKeyword(), kwMain = book || kw;
+  const cnt = (h, w) => w ? h.split(w).length - 1 : 0;
+  const kwN = cnt(plain, kwMain);
+  const heads = lines.filter(l => l.trim().startsWith("## ")).length;
+  const quotes = lines.filter(l => l.trim().startsWith("> ")).map(l => l.trim().slice(2));
+  const longQ = quotes.filter(q => [...q].length > 130).length;
+  const guides = lines.filter(l => l.trim().startsWith("✍")).length;
+  const tagLine = lines.slice().reverse().find(l => /^#\S/.test(l.trim()) && (l.match(/#/g) || []).length > 2) || "";
+  const tags = (tagLine.match(/#[^\s#]+/g) || []).length;
+  const hype = (T + " " + plain).match(/역대급|충격|무조건|100%|최고의 책|인생책 강추|꼭 사세요|최저가|구매 링크|쿠폰/g) || [];
+  const links = (plain.match(/https?:\/\/\S+/g) || []).length;
+  const imgs = lines.filter(l => /^\[이미지:/.test(l.trim())).length;
+  const tl = [...T].length;
+  const firstPara = plain.split(/\n\s*\n/).find(x => x.trim() && !x.trim().startsWith("##") && !x.trim().startsWith("※")) || "";
+  const items = [
+    [tl >= 20 && tl <= 40, `제목 ${tl}자`, "25~35자가 좋아요"],
+    [!!kwMain && T.includes(kwMain) && T.indexOf(kwMain) < 15, `제목 앞쪽에 '${kwMain}'`, "검색 키워드를 제목 앞쪽에 넣어 주세요"],
+    [!!kwMain && firstPara.includes(kwMain), "도입 첫 문단에 키워드", "첫 문단에 책 제목을 자연스럽게 한 번"],
+    [kwN >= 2 && kwN <= 7, `본문 속 '${kwMain}' ${kwN}번`, kwN > 7 ? "너무 자주 나와요(억지 반복은 낮게 평가돼요)" : "2~5번 자연스럽게"],
+    [n >= 1200, `본문 ${n.toLocaleString()}자`, "1,500자 이상이 좋아요"],
+    [heads >= 3 && heads <= 7, `소제목 ${heads}개`, "4~6개가 읽기 좋아요"],
+    [quotes.length <= 3 && !longQ, `책 속 인용 ${quotes.length}곳`, longQ ? "긴 인용이 있어요 — 1~2문장으로 줄여 주세요(저작권)" : "2~3곳까지만(저작권)"],
+    [imgs >= 1 && imgs <= 3, `이미지 자리 ${imgs}곳`, "2~3곳이 좋아요"],
+    [guides === 0, guides ? `✍ 나의 경험 칸 ${guides}곳 남음` : "나의 경험이 담김", "✏️ 직접 고치기로 내 경험을 채워 주세요 — 네이버는 직접 경험이 담긴 글을 좋게 봐요"],
+    [tags >= 3 && tags <= 10, `해시태그 ${tags}개`, "글과 관련된 것만 5~8개"],
+    [!hype.length, hype.length ? `과장·광고 표현: ${[...new Set(hype)].join(", ")}` : "과장·광고 표현 없음", "빼 주세요"],
+    [!links, links ? `외부 링크 ${links}개` : "외부 링크 없음", "구매·외부 링크는 빼는 게 좋아요"],
+  ];
+  if ($("bkGift").checked) items.push([plain.includes("제공받아"), "도서 제공 문구", "책을 받았다면 글 맨 앞에 제공 문구가 꼭 있어야 해요(공정위 지침)"]);
+  const bad = items.filter(i => !i[0]).length;
+  $("bkCheckSum").textContent = bad ? `· 고칠 곳 ${bad}개` : "· 모두 좋아요";
+  $("bkCheck").innerHTML = items.map(([ok, what, tip]) => `<li style="margin:3px 0">${ok ? "✅" : "⚠️"} ${escapeHtml(what)}${ok ? "" : ` <span class="hint">— ${escapeHtml(tip)}</span>`}</li>`).join("");
+}
 
 // ---------- 마음에 안 드는 글 지우기 ----------
 let bkDelTimer = null;
