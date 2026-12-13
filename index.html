@@ -395,6 +395,8 @@ body.book{--accent:#0f6b77;--accent-2:#e3f1f1}
       <label for="bkBlog">블로그 이름 <span class="hint">(카드 이미지 아래에 들어가요)</span></label>
       <input id="bkBlog" type="text" value="빛나는 지담지고" placeholder="예: 빛나는 지담지고">
     </details>
+    <label for="bkBlogUrl">내 네이버 블로그 주소 <span class="hint">('내 블로그 열기'를 누르면 이 주소가 열려요)</span></label>
+    <input id="bkBlogUrl" type="url" inputmode="url" placeholder="https://blog.naver.com/hms365">
     <label class="check"><input type="checkbox" id="bkGift"> <span>출판사·서평단에서 <b>책을 무료로 받았어요</b> <span class="hint">(체크하면 글 맨 앞에 제공받았다는 문구를 넣어요 — 공정위 추천·보증 지침)</span></span></label>
     <button class="primary" id="bkGo" style="margin-top:14px">책 조사하고 서평 쓰기</button>
     <div class="row" style="margin-top:8px"><button class="ghost" id="bkGoA">조사만 다시</button><button class="ghost" id="bkGoW">글만 다시 쓰기</button></div>
@@ -422,14 +424,14 @@ body.book{--accent:#0f6b77;--accent-2:#e3f1f1}
       </div>
       <div id="bkPostArea" class="hidden">
         <div class="btns" style="margin-top:0">
-          <button class="ghost nvgo" id="nvOpen">📝 네이버 블로그 글쓰기</button>
+          <button class="ghost nvgo" id="nvOpen">📝 내 블로그 열기</button>
           <button class="ghost" id="bkCopyAll">📋 글 복사</button>
           <button class="ghost" id="bkCopyTags">#️⃣ 태그만 복사</button>
           <button class="ghost" id="bkSave">📚 내 서재에 저장</button>
           <button class="ghost" id="bkEditBtn">✏️ 직접 고치기</button>
           <button class="ghost danger" id="bkDelPost">🗑️ 이 글 지우기</button>
         </div>
-        <p class="hint" style="margin:8px 0 0">제목·본문을 서식(소제목·굵게)과 함께 복사합니다. 사진 자리는 [사진 1]처럼 표시됩니다. <a id="nvLink" class="hidden" href="https://blog.naver.com/hms365?Redirect=Write&amp;categoryNo=0" target="_blank" rel="noopener noreferrer">새 창이 안 열리면 여기</a></p>
+        <p class="hint" style="margin:8px 0 0">제목·본문을 서식(소제목·굵게)과 함께 복사합니다. 사진 자리는 [사진 1]처럼 표시됩니다. <a id="nvLink" class="hidden" href="https://blog.naver.com/hms365" target="_blank" rel="noopener noreferrer">새 창이 안 열리면 여기</a></p>
         <p class="hint hidden" id="bkDelAsk" style="margin:8px 0 0">정말 지울까요? 다시 한 번 누르면 지워져요.<span id="bkDelLib"> 내 서재에 저장된 이 서평도 함께 지워져요.</span> 조사 결과는 남아 있어서 <b>글만 다시 쓰기</b>로 새로 쓸 수 있어요.</p>
         <textarea id="bkEdit" class="hidden" style="min-height:360px;margin-top:10px;font-size:14.5px"></textarea>
         <label>제목 후보 <span class="hint">(눌러서 고르기)</span></label>
@@ -1709,14 +1711,22 @@ async function bkCopyPost(){
   try { await navigator.clipboard.write([new ClipboardItem({ "text/html": new Blob([bkToHtml()], { type: "text/html" }), "text/plain": new Blob([bkToPlain()], { type: "text/plain" }) })]); return true; }
   catch { try { await navigator.clipboard.writeText(bkToPlain()); return true; } catch { return false; } }
 }
-const NV_BLOG = "hms365", NV_WRITE = `https://blog.naver.com/${NV_BLOG}?Redirect=Write&categoryNo=0`;
+// 내 블로그 주소: 앱에서 바꿀 수 있고 이 기기에 기억(글 임시 저장과 별개라 '새로 쓰기'에도 남음)
+const NV_URL_KEY = "review-helper-book-blogurl", NV_DEFAULT = "https://blog.naver.com/hms365";
+function nvUrl(v){ v = String(v || "").trim(); if (!v) return NV_DEFAULT;
+  if (/^[A-Za-z0-9_-]{2,40}$/.test(v)) return "https://blog.naver.com/" + v; // 아이디만 넣은 경우
+  if (!/^https?:\/\//i.test(v)) v = "https://" + v;
+  try { const u = new URL(v); return /^https?:$/.test(u.protocol) ? u.href : NV_DEFAULT; } catch { return NV_DEFAULT; } }
+$("bkBlogUrl").value = store.get(NV_URL_KEY) || NV_DEFAULT;
+const nvSync = () => { const u = nvUrl($("bkBlogUrl").value); $("nvLink").href = u; return u; }; nvSync();
+$("bkBlogUrl").addEventListener("change", () => { const u = nvSync(); $("bkBlogUrl").value = u; store.set(NV_URL_KEY, u); bkStatus("🔗 내 블로그 주소를 저장했어요: " + u); });
 $("nvOpen").onclick = async () => {
   if (!BPOST){ bkStatus("먼저 서평 원고를 만들어 주세요.", true); return; }
   const ok = await bkCopyPost();
-  const w = window.open(NV_WRITE, "_blank"); // noopener를 주면 열려도 null이 와서, 열린 뒤 연결만 끊음
+  const w = window.open(nvSync(), "_blank"); // noopener를 주면 열려도 null이 와서, 열린 뒤 연결만 끊음
   try { if (w) w.opener = null; } catch {}
   $("nvLink").classList.toggle("hidden", !!w);
-  bkStatus(ok ? "📋 글을 복사했어요. 네이버 글쓰기에 붙여 넣고, 제목 줄은 제목 칸으로 옮긴 뒤 저장을 누르세요."
+  bkStatus(ok ? "📋 글을 복사했어요. 열린 내 블로그에서 글쓰기를 누르고 붙여 넣은 뒤, 제목 줄은 제목 칸으로 옮기고 저장을 누르세요."
     : "복사가 막혔어요. 원고를 드래그해서 복사해 주세요.", !ok);
 };
 $("bkCopyAll").onclick = async () => { if (!BPOST) return; bkStatus(await bkCopyPost() ? "📋 글을 복사했어요(제목·소제목·굵게 포함) — 네이버 블로그 글쓰기에 붙여 넣으세요." : "복사가 막혔어요. 원고를 드래그해서 복사해 주세요.", false); };
