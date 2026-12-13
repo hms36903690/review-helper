@@ -1445,7 +1445,10 @@ function bkTab(t){
 $("bkTabs").onclick = (e) => { const b = e.target.closest("button"); if (b) bkTab(b.dataset.t); };
 
 // ---------- 입력 기억 ----------
-try { const d = JSON.parse(store.get(BK_DRAFT) || "{}"); BK_FIELDS.forEach(k => { if (d[k] != null) $(k).value = d[k]; }); } catch {}
+try { const d = JSON.parse(store.get(BK_DRAFT) || "{}"); BK_FIELDS.forEach(k => { if (d[k] != null && k !== "bkLen") $(k).value = d[k]; }); } catch {}
+// 분량은 앱을 열 때마다 '보통'으로 시작(저장된 예전 값이 목록에 없으면 빈칸이 되던 문제도 막음)
+const bkLenFix = () => { if (![...$("bkLen").options].some(o => o.value === $("bkLen").value)) $("bkLen").value = "2500"; };
+$("bkLen").value = "2500";
 const bkSaveDraft = () => store.set(BK_DRAFT, JSON.stringify(Object.fromEntries(BK_FIELDS.map(f => [f, $(f).value]))));
 BK_FIELDS.forEach(k => { $(k).addEventListener("input", bkSaveDraft); $(k).addEventListener("change", bkSaveDraft); });
 
@@ -2013,7 +2016,7 @@ function renderBooks(){
   }
 }
 function bkOpen(r){
-  try { BA = JSON.parse(r.analysis); const inp = JSON.parse(r.inputs || "{}"); BK_FIELDS.forEach(k => { if (inp[k] != null) $(k).value = inp[k]; }); bkSources = JSON.parse(r.sources || "[]"); }
+  try { BA = JSON.parse(r.analysis); const inp = JSON.parse(r.inputs || "{}"); BK_FIELDS.forEach(k => { if (inp[k] != null) $(k).value = inp[k]; }); bkLenFix(); bkSources = JSON.parse(r.sources || "[]"); }
   catch { bkStatus("이 서평을 열지 못했어요.", true); return; }
   bkSaveDraft(); BPOST = r.post || ""; BTI = r.ti || 0; bkCurId = r.id; BSCHED = r.sched || ""; BSCHED_DONE = !!r.schedDone;
   let saved = {}; try { saved = JSON.parse(r.cardText || "{}"); if (Array.isArray(saved)) saved = Object.fromEntries(saved); } catch {}
