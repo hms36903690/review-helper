@@ -150,7 +150,6 @@ body.book{--accent:#0f6b77;--accent-2:#e3f1f1}
 .an h4{margin:0 0 8px;font:700 17px/1.35 "Gowun Batang",serif}
 .an p,.an li{font-size:14.5px;margin:0 0 6px}
 .an ul{margin:0;padding-left:18px}
-#pilotRow .go{background:#03c75a;border-color:#03c75a;color:#fff;font-weight:700}
 .sched{display:inline-block;font-size:12.5px;padding:1px 8px;border-radius:99px;background:#e7f8ee;color:#05813b;margin-left:6px;font-weight:600}
 .sched.wait{background:var(--warn-bg);color:var(--warn)}
 .conf{display:inline-block;font-size:12.5px;padding:1px 9px;border-radius:99px;background:var(--accent-2);margin-left:6px;font-family:inherit;font-weight:500}
@@ -438,10 +437,6 @@ body.book{--accent:#0f6b77;--accent-2:#e3f1f1}
         </div>
         <div class="refine"><input id="bkRefineTxt" type="text" placeholder="예: 마치며를 더 여운 있게"><button class="ghost" id="bkRefineGo">다듬기</button></div>
 
-        <div class="btns hidden" id="pilotRow" style="margin-top:12px;align-items:center">
-          <button class="ghost go" id="nvPilot">🤖 블로그에 다시 임시저장</button>
-          <button class="ghost small hidden" id="nvPilotFile">⬇️ 파일로 받기 (.json)</button>
-        </div>
       </div>
     </section>
     <section id="bk-img" class="hidden">
@@ -1608,8 +1603,7 @@ ${base}` : bkWritePrompt();
     bkRenderPost();
     if (bkCurId) bkSaveLib(true);
     if (r.cut) bkStatus("⚠️ 글이 길어 중간에 끊겼어요. 분량을 줄여 다시 써 보세요.", true);
-    else if (base){ $("pilotRow").classList.remove("hidden"); bkStatus("✨ 다듬었어요. 이 글로 네이버에 저장하려면 '다시 임시저장'을 누르세요."); }
-    else await pilotSend();
+    else bkStatus(base ? "✨ 다듬었어요." : "원고 완성 — 확인하고 '블로그용으로 복사'를 눌러 네이버 블로그에 붙여 넣으세요. 마음에 들면 '내 서재에 저장'도 눌러 주세요.");
   } catch (e){ console.error(e); if (base){ BPOST = before; bkRenderPost(); } bkStatus("❌ " + errMsg(e), true); }
 }
 $("bkGo").onclick = async () => { if (bkBusy) return; bkSetBusy(true); if (await bkRunAnalysis()) await bkRunWrite(); bkSetBusy(false); };
@@ -1700,50 +1694,18 @@ $("bkDelPost").onclick = () => {
   }
   bkDelReset();
   if (bkCurId){ const id = bkCurId; setLocalBooks(localBooks().filter(x => x.id !== id)); if (SYNC.user) cloudDel(id); else renderBooks(); }
-  BPOST = ""; BTI = 0; bkCurId = null; BSCHED = ""; BSCHED_DONE = false; $("pilotRow").classList.add("hidden");
+  BPOST = ""; BTI = 0; bkCurId = null; BSCHED = ""; BSCHED_DONE = false;
   $("bkEdit").classList.add("hidden"); $("bkEditBtn").textContent = "✏️ 직접 고치기";
   $("bkPostArea").classList.add("hidden"); $("bkEmpty").classList.remove("hidden"); $("bkPost").innerHTML = "";
   bkStatus(BA ? "🗑️ 글을 지웠어요. '글만 다시 쓰기'를 누르면 같은 조사 결과로 새로 써요." : "🗑️ 글을 지웠어요.");
 };
 function bkDelReset(){ clearTimeout(bkDelTimer); const b = $("bkDelPost"); b.dataset.ask = ""; b.textContent = "🗑️ 이 글 지우기"; $("bkDelAsk").classList.add("hidden"); }
 
-// ---------- 네이버 블로그 임시저장(블로그 조종석) ----------
+// ---------- 예약 일정 표시(내 서재) ----------
 let BSCHED = "", BSCHED_DONE = false;
 const pad2 = (n) => String(n).padStart(2, "0");
 function nvFmt(at){ if (!at) return ""; const d = new Date(at); if (isNaN(d)) return "";
   return `${d.getMonth() + 1}월 ${d.getDate()}일(${"일월화수목금토"[d.getDay()]}) ${d.getHours() < 12 ? "오전" : "오후"} ${d.getHours() % 12 || 12}:${pad2(d.getMinutes())}`; }
-const PILOT_URL = "http://localhost:4123/api/import", PILOT_NAME = { thumb: "썸네일", q0: "인용", core: "핵심" };
-function pilotPayload(){
-  const { lines } = bkParsePost(), used = new Set();
-  lines.forEach(l => { const m = l.trim().match(/^\[이미지:\s*([^\]]+)\]$/); if (m && BK_IMGKEY[m[1].trim()]) used.add(BK_IMGKEY[m[1].trim()]); });
-  const images = {}; bkCards.forEach(c => { if (used.has(c.key) && PILOT_NAME[c.key]) images[PILOT_NAME[c.key]] = c.cv.toDataURL("image/jpeg", 0.85); });
-  const last = lines.slice().reverse().find(l => /^#\S/.test(l.trim()) && (l.match(/#/g) || []).length > 2);
-  const tags = [...new Set((last || bkArr(BA?.hashtags).join(" ")).match(/#[^\s#]+/g) || [])].map(t => t.slice(1)).slice(0, 30);
-  return { title: BTITLES[BTI] || "", body: lines.join("\n").trim(), tags, images, schedule: BSCHED || undefined, source: "bookreview" };
-}
-function pilotFile(){
-  const p = pilotPayload(), a = document.createElement("a");
-  a.href = URL.createObjectURL(new Blob([JSON.stringify(p)], { type: "application/json" }));
-  a.download = (p.title || "서평").replace(/[\\/:*?"<>|]/g, " ").slice(0, 60) + ".json"; a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
-}
-async function pilotSend(){
-  if (!BPOST) return;
-  const btn = $("nvPilot"); btn.disabled = true; bkStatus("🤖 네이버 블로그에 임시저장하러 보내는 중…");
-  try {
-    const r = await fetch(PILOT_URL, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(pilotPayload()) });
-    const j = await r.json().catch(() => ({}));
-    if (r.status === 409){ $("pilotRow").classList.remove("hidden"); bkStatus("원고 완성. 블로그 조종석이 다른 글을 저장하는 중이라, 끝나면 '다시 임시저장'을 눌러 주세요.", true); }
-    else if (!r.ok){ $("pilotRow").classList.remove("hidden"); bkStatus("원고 완성. 블로그 조종석이 원고를 받지 못했어요: " + (j.error || r.status), true); }
-    else { $("pilotRow").classList.add("hidden"); $("nvPilotFile").classList.add("hidden");
-      bkStatus(`✅ 원고 완성 → 블로그 조종석이 네이버에 임시저장하고 있어요(작업 ${j.id}번). 네이버 [글쓰기] → 임시저장 글에서 고친 뒤 발행·예약하세요. 태그는 네이버에서 넣어 주세요.`); }
-  } catch {
-    $("pilotRow").classList.remove("hidden"); $("nvPilotFile").classList.remove("hidden");
-    bkStatus("원고 완성. 그런데 블로그 조종석에 닿지 않았어요 — 컴퓨터에서 조종석을 켜고(크롬이 '로컬 네트워크 접근'을 물으면 허용) '다시 임시저장'을 눌러 주세요. 휴대폰이면 '파일로 받기'로 받아 두었다가 조종석에서 가져오기.", true);
-  } finally { btn.disabled = false; }
-}
-$("nvPilot").onclick = pilotSend;
-$("nvPilotFile").onclick = () => { if (!BPOST) return; pilotFile(); bkStatus("⬇️ 파일을 받았어요. 조종석 '최근 작업' 아래 '받은 파일(.json) 가져오기'에 넣어 주세요."); };
 
 // ---------- 분석 노트 ----------
 const bkLi = (xs, f) => `<ul>${bkArr(xs).map(x => `<li>${f(x)}</li>`).join("")}</ul>`;
@@ -1896,7 +1858,7 @@ function renderBooks(){
 function bkOpen(r){
   try { BA = JSON.parse(r.analysis); const inp = JSON.parse(r.inputs || "{}"); BK_FIELDS.forEach(k => { if (inp[k] != null) $(k).value = inp[k]; }); bkLenFix(); bkSources = JSON.parse(r.sources || "[]"); }
   catch { bkStatus("이 서평을 열지 못했어요.", true); return; }
-  bkSaveDraft(); BPOST = r.post || ""; BTI = r.ti || 0; bkCurId = r.id; $("pilotRow").classList.toggle("hidden", !BPOST); BSCHED = r.sched || ""; BSCHED_DONE = !!r.schedDone;
+  bkSaveDraft(); BPOST = r.post || ""; BTI = r.ti || 0; bkCurId = r.id; BSCHED = r.sched || ""; BSCHED_DONE = !!r.schedDone;
   let saved = {}; try { saved = JSON.parse(r.cardText || "{}"); if (Array.isArray(saved)) saved = Object.fromEntries(saved); } catch {}
   bkRenderAnalysis(); bkBuildCards(saved); bkRenderPost(); bkTab("post");
   bkStatus(`📚 '${r.title}' 서평을 불러왔어요. 고친 뒤 '내 서재에 저장'을 누르면 덮어써요.`);
