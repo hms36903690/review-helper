@@ -441,10 +441,6 @@ body.book{--accent:#0f6b77;--accent-2:#e3f1f1}
         <textarea id="bkEdit" class="hidden" style="min-height:360px;margin-top:10px;font-size:14.5px"></textarea>
         <label>제목 후보 <span class="hint">(눌러서 고르기)</span></label>
         <div class="titles" id="bkTitles" style="margin-top:0"></div>
-        <details class="item" id="bkCheckBox" open style="margin-top:12px">
-          <summary style="cursor:pointer;font-weight:700;font-size:14.5px">📋 네이버 글쓰기 점검 <span id="bkCheckSum" class="hint"></span></summary>
-          <ul id="bkCheck" style="margin:8px 0 0;padding-left:4px;list-style:none;font-size:14px"></ul>
-        </details>
         <article class="post" id="bkPost"></article>
         <label for="bkRefineTxt" style="margin-top:14px">✨ 다듬기</label>
         <div class="chips" id="bkChips">
@@ -1690,7 +1686,7 @@ function bkRenderPost(){
     if (/^#\S/.test(l) && (l.match(/#/g) || []).length > 2){ flush(); h += `<p class="tags">${escapeHtml(l)}</p>`; continue; }
     para.push(l);
   }
-  flush(); $("bkPost").innerHTML = h; nvShow(); bkCheck();
+  flush(); $("bkPost").innerHTML = h; nvShow();
   if ($("bkEdit").classList.contains("hidden")) $("bkEdit").value = BPOST;
 }
 $("bkTitles").onclick = (e) => { const b = e.target.closest("button"); if (!b) return; BTI = +b.dataset.i; bkRenderPost(); if (bkCurId) bkSaveLib(true); };
@@ -1723,47 +1719,6 @@ $("bkCopyRich").onclick = async () => {
   catch { try { await navigator.clipboard.writeText(bkToPlain()); bkStatus("📋 텍스트로 복사했어요."); } catch { bkStatus("복사가 막혔어요. 원고를 드래그해서 복사해 주세요.", true); } }
 };
 
-
-// ---------- 네이버 글쓰기 점검 (정책·검색 품질) ----------
-function bkCheck(){
-  const { title, lines } = bkParsePost();
-  const T = BTITLES[BTI] || title || "", body = lines.join("\n");
-  const plain = body.replace(/^\[이미지:[^\]]*\]$/gm, "").replace(/\*\*/g, "");
-  const n = [...plain.replace(/\s+/g, " ").trim()].length;
-  const book = (BA?.identified?.title || BV("bkTitle") || "").trim();
-  const kw = bkKeyword(), kwMain = book || kw;
-  const cnt = (h, w) => w ? h.split(w).length - 1 : 0;
-  const kwN = cnt(plain, kwMain);
-  const heads = lines.filter(l => l.trim().startsWith("## ")).length;
-  const quotes = lines.filter(l => l.trim().startsWith("> ")).map(l => l.trim().slice(2));
-  const longQ = quotes.filter(q => [...q].length > 130).length;
-  const guides = lines.filter(l => l.trim().startsWith("✍")).length;
-  const tagLine = lines.slice().reverse().find(l => /^#\S/.test(l.trim()) && (l.match(/#/g) || []).length > 2) || "";
-  const tags = (tagLine.match(/#[^\s#]+/g) || []).length;
-  const hype = (T + " " + plain).match(/역대급|충격|무조건|100%|최고의 책|인생책 강추|꼭 사세요|최저가|구매 링크|쿠폰/g) || [];
-  const links = (plain.match(/https?:\/\/\S+/g) || []).length;
-  const imgs = lines.filter(l => /^\[이미지:/.test(l.trim())).length;
-  const tl = [...T].length;
-  const firstPara = plain.split(/\n\s*\n/).find(x => x.trim() && !x.trim().startsWith("##") && !x.trim().startsWith("※")) || "";
-  const items = [
-    [tl >= 20 && tl <= 40, `제목 ${tl}자`, "25~35자가 좋아요"],
-    [!!kwMain && T.includes(kwMain) && T.indexOf(kwMain) < 15, `제목 앞쪽에 '${kwMain}'`, "검색 키워드를 제목 앞쪽에 넣어 주세요"],
-    [!!kwMain && firstPara.includes(kwMain), "도입 첫 문단에 키워드", "첫 문단에 책 제목을 자연스럽게 한 번"],
-    [kwN >= 2 && kwN <= 7, `본문 속 '${kwMain}' ${kwN}번`, kwN > 7 ? "너무 자주 나와요(억지 반복은 낮게 평가돼요)" : "2~5번 자연스럽게"],
-    [n >= 1200, `본문 ${n.toLocaleString()}자`, "1,500자 이상이 좋아요"],
-    [heads >= 3 && heads <= 7, `소제목 ${heads}개`, "4~6개가 읽기 좋아요"],
-    [quotes.length <= 3 && !longQ, `책 속 인용 ${quotes.length}곳`, longQ ? "긴 인용이 있어요 — 1~2문장으로 줄여 주세요(저작권)" : "2~3곳까지만(저작권)"],
-    [imgs >= 1 && imgs <= 3, `이미지 자리 ${imgs}곳`, "2~3곳이 좋아요"],
-    [guides === 0, guides ? `✍ 나의 경험 칸 ${guides}곳 남음` : "나의 경험이 담김", "✏️ 직접 고치기로 내 경험을 채워 주세요 — 네이버는 직접 경험이 담긴 글을 좋게 봐요"],
-    [tags >= 3 && tags <= 10, `해시태그 ${tags}개`, "글과 관련된 것만 5~8개"],
-    [!hype.length, hype.length ? `과장·광고 표현: ${[...new Set(hype)].join(", ")}` : "과장·광고 표현 없음", "빼 주세요"],
-    [!links, links ? `외부 링크 ${links}개` : "외부 링크 없음", "구매·외부 링크는 빼는 게 좋아요"],
-  ];
-  if ($("bkGift").checked) items.push([plain.includes("제공받아"), "도서 제공 문구", "책을 받았다면 글 맨 앞에 제공 문구가 꼭 있어야 해요(공정위 지침)"]);
-  const bad = items.filter(i => !i[0]).length;
-  $("bkCheckSum").textContent = bad ? `· 고칠 곳 ${bad}개` : "· 모두 좋아요";
-  $("bkCheck").innerHTML = items.map(([ok, what, tip]) => `<li style="margin:3px 0">${ok ? "✅" : "⚠️"} ${escapeHtml(what)}${ok ? "" : ` <span class="hint">— ${escapeHtml(tip)}</span>`}</li>`).join("");
-}
 
 // ---------- 마음에 안 드는 글 지우기 ----------
 let bkDelTimer = null;
