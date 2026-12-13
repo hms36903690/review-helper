@@ -1645,7 +1645,8 @@ function bkRenderPost(){
     if (b.t === "p"){ para.push(b.x); continue; }
     flush();
     if (b.t === "h") h += `<h3>${b.n}. ${bkInline(b.x)}</h3>`;
-    else if (b.t === "img") h += `<p class="ph">${escapeHtml(b.x)}</p>`;
+    else if (b.t === "img"){ const c = bkCards.find(c => c.key === b.k);
+      h += c ? `<figure><img alt="${escapeHtml(c.name)}" src="${c.cv.toDataURL("image/jpeg", .82)}"><figcaption>${escapeHtml(c.name)} 이미지 자리</figcaption></figure>` : `<p class="ph">${escapeHtml(b.x)}</p>`; }
     else if (b.t === "q") h += `<blockquote>${bkInline(b.x)}</blockquote>`;
     else if (b.t === "tags") h += `<p class="tags">${escapeHtml(b.x)}</p>`;
   }
@@ -1668,7 +1669,7 @@ function bkBlocks(lines){
     const l = raw.trim();
     if (!l){ if (last !== "gap") out.push({ t: "gap" }); last = "gap"; continue; }
     const m = l.match(/^\[이미지:\s*([^\]]+)\]$/);
-    if (m){ const k = BK_IMGKEY[m[1].trim()]; out.push({ t: "img", x: `[사진 ${++pn} — ${BK_PHOTO_CAP[k] || m[1].trim()}]` }); }
+    if (m){ const k = BK_IMGKEY[m[1].trim()]; out.push({ t: "img", k, x: `[사진 ${++pn} — ${BK_PHOTO_CAP[k] || m[1].trim()}]` }); }
     else if (l.startsWith("## ")) out.push({ t: "h", n: ++hn, x: l.slice(3).replace(/^\d+[.)]\s*/, "") });
     else if (l.startsWith("> ")) out.push({ t: "q", x: l.slice(2) });
     else if (/^#\S/.test(l) && (l.match(/#/g) || []).length > 2) out.push({ t: "tags", x: l });
