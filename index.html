@@ -138,6 +138,7 @@ body.book{--accent:#0f6b77;--accent-2:#e3f1f1}
 .post .mine{background:var(--warn-bg);color:var(--warn);border-left:3px solid var(--warn);padding:8px 12px;border-radius:4px}
 .post blockquote{margin:14px 0;padding:6px 16px;border-left:3px solid var(--accent);font-family:"Gowun Batang",serif;font-size:17.5px}
 .post .tags{color:var(--accent)}
+.post .ph{text-align:center;color:var(--muted);font-size:14.5px;margin:14px 0}
 .bkcards{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:14px}
 .bkcard{border:1px solid var(--line);border-radius:12px;padding:10px;background:var(--card);display:flex;flex-direction:column;gap:8px}
 .bkcard canvas{width:100%;aspect-ratio:1;border-radius:8px;display:block}
@@ -416,20 +417,19 @@ body.book{--accent:#0f6b77;--accent-2:#e3f1f1}
           <li>책 제목·저자를 쓰거나 표지 사진을 올려요.</li>
           <li>마음에 남은 장면이나 나의 경험을 한두 줄 적어요.</li>
           <li>'책 조사하고 서평 쓰기'를 누르면 인터넷 조사 → 원고 → 카드 이미지가 차례로 만들어져요.</li>
-          <li>'블로그용으로 복사'를 눌러 네이버 블로그에 붙이고, 표시된 자리에 카드 이미지를 넣으면 끝.</li>
+          <li>'글 복사'를 눌러 네이버 블로그에 붙이고, [사진 1]처럼 표시된 자리에 카드 이미지를 넣으면 끝.</li>
         </ol>
       </div>
       <div id="bkPostArea" class="hidden">
         <div class="btns" style="margin-top:0">
           <button class="ghost nvgo" id="nvOpen">📝 네이버 블로그 글쓰기</button>
-          <button class="ghost" id="nvTitle">🏷️ 제목 복사</button>
-          <button class="ghost" id="bkCopyRich">📋 블로그용으로 복사</button>
-          <button class="ghost" id="bkCopyPlain">텍스트만 복사</button>
+          <button class="ghost" id="bkCopyAll">📋 글 복사</button>
+          <button class="ghost" id="bkCopyTags">#️⃣ 태그만 복사</button>
           <button class="ghost" id="bkSave">📚 내 서재에 저장</button>
           <button class="ghost" id="bkEditBtn">✏️ 직접 고치기</button>
           <button class="ghost danger" id="bkDelPost">🗑️ 이 글 지우기</button>
         </div>
-        <p class="hint" style="margin:8px 0 0">📝 누르면 본문(제목 빼고)이 복사되고 네이버 블로그 글쓰기가 열려요. 본문 칸에 붙여넣기, 제목은 🏷️ 제목 복사로 넣고 <b>저장</b>을 누르면 임시저장돼요. <a id="nvLink" class="hidden" href="https://blog.naver.com/GoBlogWrite.naver" target="_blank" rel="noopener noreferrer">새 창이 안 열리면 여기</a></p>
+        <p class="hint" style="margin:8px 0 0">제목·본문을 서식(소제목·굵게)과 함께 복사합니다. 사진 자리는 [사진 1]처럼 표시됩니다. <a id="nvLink" class="hidden" href="https://blog.naver.com/GoBlogWrite.naver" target="_blank" rel="noopener noreferrer">새 창이 안 열리면 여기</a></p>
         <p class="hint hidden" id="bkDelAsk" style="margin:8px 0 0">정말 지울까요? 다시 한 번 누르면 지워져요.<span id="bkDelLib"> 내 서재에 저장된 이 서평도 함께 지워져요.</span> 조사 결과는 남아 있어서 <b>글만 다시 쓰기</b>로 새로 쓸 수 있어요.</p>
         <textarea id="bkEdit" class="hidden" style="min-height:360px;margin-top:10px;font-size:14.5px"></textarea>
         <label>제목 후보 <span class="hint">(눌러서 고르기)</span></label>
@@ -1607,7 +1607,7 @@ ${base}` : bkWritePrompt();
     bkRenderPost();
     if (bkCurId) bkSaveLib(true);
     if (r.cut) bkStatus("⚠️ 글이 길어 중간에 끊겼어요. 분량을 줄여 다시 써 보세요.", true);
-    else bkStatus(base ? "✨ 다듬었어요." : "원고 완성 — 확인하고 '블로그용으로 복사'를 눌러 네이버 블로그에 붙여 넣으세요. 마음에 들면 '내 서재에 저장'도 눌러 주세요.");
+    else bkStatus(base ? "✨ 다듬었어요." : "원고 완성 — 확인하고 '글 복사'를 눌러 네이버 블로그에 붙여 넣으세요. 마음에 들면 '내 서재에 저장'도 눌러 주세요.");
   } catch (e){ console.error(e); if (base){ BPOST = before; bkRenderPost(); } bkStatus("❌ " + errMsg(e), true); }
 }
 $("bkGo").onclick = async () => { if (bkBusy) return; bkSetBusy(true); if (await bkRunAnalysis()) await bkRunWrite(); bkSetBusy(false); };
@@ -1641,17 +1641,13 @@ function bkRenderPost(){
   $("bkTitles").innerHTML = BTITLES.map((t, i) => `<button class="ghost" data-i="${i}" style="${i === BTI ? "border-color:var(--accent);background:var(--accent-2)" : ""}">${escapeHtml(t)}</button>`).join("");
   let h = `<h2 class="pt">${escapeHtml(BTITLES[BTI] || "")}</h2>`, para = [];
   const flush = () => { if (para.length){ h += `<p>${para.map(bkInline).join("\n")}</p>`; para = []; } };
-  for (const raw of lines){
-    const l = raw.trim();
-    if (!l){ flush(); continue; }
-    const m = l.match(/^\[이미지:\s*([^\]]+)\]$/);
-    if (m){ flush(); const c = bkCards.find(c => c.key === BK_IMGKEY[m[1].trim()]);
-      h += c ? `<figure><img alt="${escapeHtml(c.name)}" src="${c.cv.toDataURL("image/jpeg", .82)}"><figcaption>${escapeHtml(c.name)} 이미지 자리</figcaption></figure>` : `<p class="hint">[${escapeHtml(m[1])} 이미지 자리]</p>`; continue; }
-    if (l.startsWith("## ")){ flush(); h += `<h3>${bkInline(l.slice(3))}</h3>`; continue; }
-    if (l.startsWith("> ")){ flush(); h += `<blockquote>${bkInline(l.slice(2))}</blockquote>`; continue; }
-    if (l.startsWith("✍")){ flush(); h += `<p class="mine">${bkInline(l)}</p>`; continue; }
-    if (/^#\S/.test(l) && (l.match(/#/g) || []).length > 2){ flush(); h += `<p class="tags">${escapeHtml(l)}</p>`; continue; }
-    para.push(l);
+  for (const b of bkBlocks(lines)){
+    if (b.t === "p"){ para.push(b.x); continue; }
+    flush();
+    if (b.t === "h") h += `<h3>${b.n}. ${bkInline(b.x)}</h3>`;
+    else if (b.t === "img") h += `<p class="ph">${escapeHtml(b.x)}</p>`;
+    else if (b.t === "q") h += `<blockquote>${bkInline(b.x)}</blockquote>`;
+    else if (b.t === "tags") h += `<p class="tags">${escapeHtml(b.x)}</p>`;
   }
   flush(); $("bkPost").innerHTML = h;
   if ($("bkEdit").classList.contains("hidden")) $("bkEdit").value = BPOST;
@@ -1664,39 +1660,63 @@ $("bkEditBtn").onclick = () => {
 };
 $("bkEdit").oninput = () => { BPOST = $("bkEdit").value; bkRenderPost(); };
 
-function bkToPlain(noTitle){
-  const { lines } = bkParsePost();
-  return (noTitle ? [] : [BTITLES[BTI] || "", ""]).concat(lines.map(l => { const t = l.trim(); const m = t.match(/^\[이미지:\s*([^\]]+)\]$/);
-    if (m) return `【여기에 ${m[1].trim().replace(/\d+$/, "")} 이미지】`; if (t.startsWith("## ")) return "\n▍" + t.slice(3); if (t.startsWith("> ")) return "“" + t.slice(2) + "”";
-    return l.replace(/\*\*(.+?)\*\*/g, "$1"); })).join("\n");
-}
-function bkToHtml(noTitle){
-  const { lines } = bkParsePost(); let h = noTitle ? "" : `<h2>${escapeHtml(BTITLES[BTI] || "")}</h2>`;
-  for (const raw of lines){ const l = raw.trim(); if (!l){ h += "<p><br></p>"; continue; }
+const BK_PHOTO_CAP = { thumb: "책 표지와 한 줄 소개", q0: "마음에 남은 문장", core: "핵심 정리" };
+// 원고 줄 → 블록(소제목 번호, [사진 N — 설명], 빈 줄은 문단 구분)
+function bkBlocks(lines){
+  const out = []; let hn = 0, pn = 0, last = null;
+  for (const raw of lines){
+    const l = raw.trim();
+    if (!l){ if (last !== "gap") out.push({ t: "gap" }); last = "gap"; continue; }
     const m = l.match(/^\[이미지:\s*([^\]]+)\]$/);
-    if (m) h += `<p style="text-align:center;color:#999">【여기에 ${escapeHtml(m[1].trim().replace(/\d+$/, ""))} 이미지】</p>`;
-    else if (l.startsWith("## ")) h += `<h3><b>${bkInline(l.slice(3))}</b></h3>`;
-    else if (l.startsWith("> ")) h += `<blockquote><p>“${bkInline(l.slice(2))}”</p></blockquote>`;
-    else h += `<p>${bkInline(l)}</p>`; }
+    if (m){ const k = BK_IMGKEY[m[1].trim()]; out.push({ t: "img", x: `[사진 ${++pn} — ${BK_PHOTO_CAP[k] || m[1].trim()}]` }); }
+    else if (l.startsWith("## ")) out.push({ t: "h", n: ++hn, x: l.slice(3).replace(/^\d+[.)]\s*/, "") });
+    else if (l.startsWith("> ")) out.push({ t: "q", x: l.slice(2) });
+    else if (/^#\S/.test(l) && (l.match(/#/g) || []).length > 2) out.push({ t: "tags", x: l });
+    else out.push({ t: "p", x: l });
+    last = out[out.length - 1].t;
+  }
+  return out;
+}
+function bkToPlain(){
+  const { lines } = bkParsePost(), o = [BTITLES[BTI] || "", ""];
+  for (const b of bkBlocks(lines)){
+    if (b.t === "gap"){ if (o[o.length - 1] !== "") o.push(""); continue; }
+    const x = b.x.replace(/\*\*(.+?)\*\*/g, "$1");
+    o.push(b.t === "h" ? `${b.n}. ${x}` : b.t === "q" ? `“${x}”` : x); if (b.t === "h") o.push("");
+  }
+  return o.join("\n").replace(/\n{3,}/g, "\n\n").trim();
+}
+function bkToHtml(){
+  const { lines } = bkParsePost(); let h = `<p><span style="font-size:24px"><b>${escapeHtml(BTITLES[BTI] || "")}</b></span></p><p><br></p>`;
+  for (const b of bkBlocks(lines)){
+    if (b.t === "gap") h += "<p><br></p>";
+    else if (b.t === "h") h += `<p><span style="font-size:19px"><b>${b.n}. ${bkInline(b.x)}</b></span></p>`;
+    else if (b.t === "img") h += `<p style="text-align:center;color:#888">${escapeHtml(b.x)}</p>`;
+    else if (b.t === "q") h += `<blockquote><p>“${bkInline(b.x)}”</p></blockquote>`;
+    else h += `<p>${bkInline(b.x)}</p>`;
+  }
   return h;
+}
+async function bkCopyPost(){
+  try { await navigator.clipboard.write([new ClipboardItem({ "text/html": new Blob([bkToHtml()], { type: "text/html" }), "text/plain": new Blob([bkToPlain()], { type: "text/plain" }) })]); return true; }
+  catch { try { await navigator.clipboard.writeText(bkToPlain()); return true; } catch { return false; } }
 }
 const NV_WRITE = "https://blog.naver.com/GoBlogWrite.naver";
 $("nvOpen").onclick = async () => {
   if (!BPOST){ bkStatus("먼저 서평 원고를 만들어 주세요.", true); return; }
-  let ok = true;
-  try { await navigator.clipboard.write([new ClipboardItem({ "text/html": new Blob([bkToHtml(true)], { type: "text/html" }), "text/plain": new Blob([bkToPlain(true)], { type: "text/plain" }) })]); }
-  catch { try { await navigator.clipboard.writeText(bkToPlain(true)); } catch { ok = false; } }
+  const ok = await bkCopyPost();
   const w = window.open(NV_WRITE, "_blank"); // noopener를 주면 열려도 null이 와서, 열린 뒤 연결만 끊음
   try { if (w) w.opener = null; } catch {}
   $("nvLink").classList.toggle("hidden", !!w);
-  bkStatus(ok ? "📋 본문을 복사했어요(제목 빼고). 네이버 글쓰기 본문 칸에 붙여 넣고, 제목은 '🏷️ 제목 복사'로 넣은 뒤 저장을 누르세요."
-    : "복사가 막혔어요. '블로그용으로 복사'를 눌러 주세요.", !ok);
+  bkStatus(ok ? "📋 글을 복사했어요. 네이버 글쓰기에 붙여 넣고, 제목 줄은 제목 칸으로 옮긴 뒤 저장을 누르세요."
+    : "복사가 막혔어요. 원고를 드래그해서 복사해 주세요.", !ok);
 };
-$("nvTitle").onclick = async () => { const t = BTITLES[BTI] || ""; if (!t) return; try { await navigator.clipboard.writeText(t); bkStatus("🏷️ 제목을 복사했어요: " + t); } catch { bkStatus("복사가 막혔어요.", true); } };
-$("bkCopyPlain").onclick = async () => { try { await navigator.clipboard.writeText(bkToPlain()); bkStatus("📋 텍스트를 복사했어요."); } catch { bkStatus("복사가 막혔어요. 원고를 드래그해서 복사해 주세요.", true); } };
-$("bkCopyRich").onclick = async () => {
-  try { await navigator.clipboard.write([new ClipboardItem({ "text/html": new Blob([bkToHtml()], { type: "text/html" }), "text/plain": new Blob([bkToPlain()], { type: "text/plain" }) })]); bkStatus("📋 복사 완료 — 네이버 블로그 글쓰기에 붙여 넣으세요."); }
-  catch { try { await navigator.clipboard.writeText(bkToPlain()); bkStatus("📋 텍스트로 복사했어요."); } catch { bkStatus("복사가 막혔어요. 원고를 드래그해서 복사해 주세요.", true); } }
+$("bkCopyAll").onclick = async () => { if (!BPOST) return; bkStatus(await bkCopyPost() ? "📋 글을 복사했어요(제목·소제목·굵게 포함) — 네이버 블로그 글쓰기에 붙여 넣으세요." : "복사가 막혔어요. 원고를 드래그해서 복사해 주세요.", false); };
+$("bkCopyTags").onclick = async () => {
+  const last = bkParsePost().lines.slice().reverse().find(l => /^#\S/.test(l.trim()) && (l.match(/#/g) || []).length > 2);
+  const tags = [...new Set((last || bkArr(BA?.hashtags).join(" ")).match(/#[^\s#]+/g) || [])].slice(0, 30);
+  if (!tags.length){ bkStatus("원고에 해시태그가 없어요.", true); return; }
+  try { await navigator.clipboard.writeText(tags.join(" ")); bkStatus(`#️⃣ 태그 ${tags.length}개를 복사했어요.`); } catch { bkStatus("복사가 막혔어요.", true); }
 };
 
 
