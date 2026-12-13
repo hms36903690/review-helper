@@ -395,8 +395,6 @@ body.book{--accent:#0f6b77;--accent-2:#e3f1f1}
       <label for="bkBlog">블로그 이름 <span class="hint">(카드 이미지 아래에 들어가요)</span></label>
       <input id="bkBlog" type="text" value="빛나는 지담지고" placeholder="예: 빛나는 지담지고">
     </details>
-    <label for="bkBlogUrl">내 네이버 블로그 주소 <span class="hint">('내 블로그 열기'를 누르면 이 주소가 열려요)</span></label>
-    <input id="bkBlogUrl" type="url" inputmode="url" placeholder="https://blog.naver.com/hms365">
     <label class="check"><input type="checkbox" id="bkGift"> <span>출판사·서평단에서 <b>책을 무료로 받았어요</b> <span class="hint">(체크하면 글 맨 앞에 제공받았다는 문구를 넣어요 — 공정위 추천·보증 지침)</span></span></label>
     <button class="primary" id="bkGo" style="margin-top:14px">책 조사하고 서평 쓰기</button>
     <div class="row" style="margin-top:8px"><button class="ghost" id="bkGoA">조사만 다시</button><button class="ghost" id="bkGoW">글만 다시 쓰기</button></div>
@@ -1711,19 +1709,11 @@ async function bkCopyPost(){
   try { await navigator.clipboard.write([new ClipboardItem({ "text/html": new Blob([bkToHtml()], { type: "text/html" }), "text/plain": new Blob([bkToPlain()], { type: "text/plain" }) })]); return true; }
   catch { try { await navigator.clipboard.writeText(bkToPlain()); return true; } catch { return false; } }
 }
-// 내 블로그 주소: 앱에서 바꿀 수 있고 이 기기에 기억(글 임시 저장과 별개라 '새로 쓰기'에도 남음)
-const NV_URL_KEY = "review-helper-book-blogurl", NV_DEFAULT = "https://blog.naver.com/hms365";
-function nvUrl(v){ v = String(v || "").trim(); if (!v) return NV_DEFAULT;
-  if (/^[A-Za-z0-9_-]{2,40}$/.test(v)) return "https://blog.naver.com/" + v; // 아이디만 넣은 경우
-  if (!/^https?:\/\//i.test(v)) v = "https://" + v;
-  try { const u = new URL(v); return /^https?:$/.test(u.protocol) ? u.href : NV_DEFAULT; } catch { return NV_DEFAULT; } }
-$("bkBlogUrl").value = store.get(NV_URL_KEY) || NV_DEFAULT;
-const nvSync = () => { const u = nvUrl($("bkBlogUrl").value); $("nvLink").href = u; return u; }; nvSync();
-$("bkBlogUrl").addEventListener("change", () => { const u = nvSync(); $("bkBlogUrl").value = u; store.set(NV_URL_KEY, u); bkStatus("🔗 내 블로그 주소를 저장했어요: " + u); });
+const NV_BLOG_URL = "https://blog.naver.com/hms365"; // 내 블로그
 $("nvOpen").onclick = async () => {
   if (!BPOST){ bkStatus("먼저 서평 원고를 만들어 주세요.", true); return; }
   const ok = await bkCopyPost();
-  const w = window.open(nvSync(), "_blank"); // noopener를 주면 열려도 null이 와서, 열린 뒤 연결만 끊음
+  const w = window.open(NV_BLOG_URL, "_blank"); // noopener를 주면 열려도 null이 와서, 열린 뒤 연결만 끊음
   try { if (w) w.opener = null; } catch {}
   $("nvLink").classList.toggle("hidden", !!w);
   bkStatus(ok ? "📋 글을 복사했어요. 열린 내 블로그에서 글쓰기를 누르고 붙여 넣은 뒤, 제목 줄은 제목 칸으로 옮기고 저장을 누르세요."
