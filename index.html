@@ -153,6 +153,7 @@ body.book{--accent:#0f6b77;--accent-2:#e3f1f1}
 .sched{display:inline-block;font-size:12.5px;padding:1px 8px;border-radius:99px;background:#e7f8ee;color:#05813b;margin-left:6px;font-weight:600}
 .sched.wait{background:var(--warn-bg);color:var(--warn)}
 .conf{display:inline-block;font-size:12.5px;padding:1px 9px;border-radius:99px;background:var(--accent-2);margin-left:6px;font-family:inherit;font-weight:500}
+.nvgo{background:#03c75a;border-color:#03c75a;color:#fff;font-weight:700}
 </style>
 </head>
 <body>
@@ -420,12 +421,15 @@ body.book{--accent:#0f6b77;--accent-2:#e3f1f1}
       </div>
       <div id="bkPostArea" class="hidden">
         <div class="btns" style="margin-top:0">
+          <button class="ghost nvgo" id="nvOpen">📝 네이버 블로그 글쓰기</button>
+          <button class="ghost" id="nvTitle">🏷️ 제목 복사</button>
           <button class="ghost" id="bkCopyRich">📋 블로그용으로 복사</button>
           <button class="ghost" id="bkCopyPlain">텍스트만 복사</button>
           <button class="ghost" id="bkSave">📚 내 서재에 저장</button>
           <button class="ghost" id="bkEditBtn">✏️ 직접 고치기</button>
           <button class="ghost danger" id="bkDelPost">🗑️ 이 글 지우기</button>
         </div>
+        <p class="hint" style="margin:8px 0 0">📝 누르면 본문(제목 빼고)이 복사되고 네이버 블로그 글쓰기가 열려요. 본문 칸에 붙여넣기, 제목은 🏷️ 제목 복사로 넣고 <b>저장</b>을 누르면 임시저장돼요. <a id="nvLink" class="hidden" href="https://blog.naver.com/GoBlogWrite.naver" target="_blank" rel="noopener noreferrer">새 창이 안 열리면 여기</a></p>
         <p class="hint hidden" id="bkDelAsk" style="margin:8px 0 0">정말 지울까요? 다시 한 번 누르면 지워져요.<span id="bkDelLib"> 내 서재에 저장된 이 서평도 함께 지워져요.</span> 조사 결과는 남아 있어서 <b>글만 다시 쓰기</b>로 새로 쓸 수 있어요.</p>
         <textarea id="bkEdit" class="hidden" style="min-height:360px;margin-top:10px;font-size:14.5px"></textarea>
         <label>제목 후보 <span class="hint">(눌러서 고르기)</span></label>
@@ -1676,6 +1680,19 @@ function bkToHtml(noTitle){
     else h += `<p>${bkInline(l)}</p>`; }
   return h;
 }
+const NV_WRITE = "https://blog.naver.com/GoBlogWrite.naver";
+$("nvOpen").onclick = async () => {
+  if (!BPOST){ bkStatus("먼저 서평 원고를 만들어 주세요.", true); return; }
+  let ok = true;
+  try { await navigator.clipboard.write([new ClipboardItem({ "text/html": new Blob([bkToHtml(true)], { type: "text/html" }), "text/plain": new Blob([bkToPlain(true)], { type: "text/plain" }) })]); }
+  catch { try { await navigator.clipboard.writeText(bkToPlain(true)); } catch { ok = false; } }
+  const w = window.open(NV_WRITE, "_blank"); // noopener를 주면 열려도 null이 와서, 열린 뒤 연결만 끊음
+  try { if (w) w.opener = null; } catch {}
+  $("nvLink").classList.toggle("hidden", !!w);
+  bkStatus(ok ? "📋 본문을 복사했어요(제목 빼고). 네이버 글쓰기 본문 칸에 붙여 넣고, 제목은 '🏷️ 제목 복사'로 넣은 뒤 저장을 누르세요."
+    : "복사가 막혔어요. '블로그용으로 복사'를 눌러 주세요.", !ok);
+};
+$("nvTitle").onclick = async () => { const t = BTITLES[BTI] || ""; if (!t) return; try { await navigator.clipboard.writeText(t); bkStatus("🏷️ 제목을 복사했어요: " + t); } catch { bkStatus("복사가 막혔어요.", true); } };
 $("bkCopyPlain").onclick = async () => { try { await navigator.clipboard.writeText(bkToPlain()); bkStatus("📋 텍스트를 복사했어요."); } catch { bkStatus("복사가 막혔어요. 원고를 드래그해서 복사해 주세요.", true); } };
 $("bkCopyRich").onclick = async () => {
   try { await navigator.clipboard.write([new ClipboardItem({ "text/html": new Blob([bkToHtml()], { type: "text/html" }), "text/plain": new Blob([bkToPlain()], { type: "text/plain" }) })]); bkStatus("📋 복사 완료 — 네이버 블로그 글쓰기에 붙여 넣으세요."); }
