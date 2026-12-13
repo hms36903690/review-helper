@@ -431,7 +431,9 @@ body.book{--accent:#0f6b77;--accent-2:#e3f1f1}
           <button class="ghost" id="bkCopyPlain">텍스트만 복사</button>
           <button class="ghost" id="bkSave">📚 내 서재에 저장</button>
           <button class="ghost" id="bkEditBtn">✏️ 직접 고치기</button>
+          <button class="ghost danger" id="bkDelPost">🗑️ 이 글 지우기</button>
         </div>
+        <p class="hint hidden" id="bkDelAsk" style="margin:8px 0 0">정말 지울까요? 다시 한 번 누르면 지워져요.<span id="bkDelLib"> 내 서재에 저장된 이 서평도 함께 지워져요.</span> 조사 결과는 남아 있어서 <b>글만 다시 쓰기</b>로 새로 쓸 수 있어요.</p>
         <textarea id="bkEdit" class="hidden" style="min-height:360px;margin-top:10px;font-size:14.5px"></textarea>
         <label>제목 후보 <span class="hint">(눌러서 고르기)</span></label>
         <div class="titles" id="bkTitles" style="margin-top:0"></div>
@@ -1683,6 +1685,24 @@ $("bkCopyRich").onclick = async () => {
   catch { try { await navigator.clipboard.writeText(bkToPlain()); bkStatus("📋 텍스트로 복사했어요."); } catch { bkStatus("복사가 막혔어요. 원고를 드래그해서 복사해 주세요.", true); } }
 };
 
+
+// ---------- 마음에 안 드는 글 지우기 ----------
+let bkDelTimer = null;
+$("bkDelPost").onclick = () => {
+  const btn = $("bkDelPost");
+  if (btn.dataset.ask !== "1"){
+    btn.dataset.ask = "1"; btn.textContent = "🗑️ 정말 지우기";
+    $("bkDelLib").classList.toggle("hidden", !bkCurId); $("bkDelAsk").classList.remove("hidden");
+    clearTimeout(bkDelTimer); bkDelTimer = setTimeout(bkDelReset, 6000); return;
+  }
+  bkDelReset();
+  if (bkCurId){ const id = bkCurId; setLocalBooks(localBooks().filter(x => x.id !== id)); if (SYNC.user) cloudDel(id); else renderBooks(); }
+  BPOST = ""; BTI = 0; bkCurId = null; BSCHED = ""; BSCHED_DONE = false;
+  $("bkEdit").classList.add("hidden"); $("bkEditBtn").textContent = "✏️ 직접 고치기";
+  $("bkPostArea").classList.add("hidden"); $("bkEmpty").classList.remove("hidden"); $("bkPost").innerHTML = "";
+  bkStatus(BA ? "🗑️ 글을 지웠어요. '글만 다시 쓰기'를 누르면 같은 조사 결과로 새로 써요." : "🗑️ 글을 지웠어요.");
+};
+function bkDelReset(){ clearTimeout(bkDelTimer); const b = $("bkDelPost"); b.dataset.ask = ""; b.textContent = "🗑️ 이 글 지우기"; $("bkDelAsk").classList.add("hidden"); }
 
 // ---------- 네이버 블로그에 올리기 · 예약 ----------
 let BSCHED = "", BSCHED_DONE = false;
