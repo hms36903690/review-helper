@@ -374,6 +374,10 @@ body.book{--accent:#0f6b77;--accent-2:#e3f1f1}
       <div><label for="bkTitle">책 제목</label><input id="bkTitle" type="text" placeholder="예: 데미안"></div>
       <div><label for="bkAuthor">저자</label><input id="bkAuthor" type="text" placeholder="예: 헤르만 헤세"></div>
     </div>
+    <div class="row">
+      <div><label for="bkRead">읽은 날</label><input id="bkRead" type="month"></div>
+      <div><label for="bkOne">한줄평 <span class="hint">(비우면 알아서 써요)</span></label><input id="bkOne" type="text" placeholder="예: 돈은 내 그릇의 크기에 맞게 찾아온다"></div>
+    </div>
     <label for="bkNote">✏️ 내가 먼저 쓰는 글 <span class="hint">(읽고 느낀 점을 편하게 적으면, 이 글을 중심으로 블로그 글을 완성해요)</span></label>
     <textarea id="bkNote" style="min-height:160px" placeholder="이 책을 읽게 된 계기, 마음에 남은 장면·문장, 읽고 달라진 생각, 내 삶에 적용해 본 것… 맞춤법·순서는 신경 쓰지 말고 생각나는 대로 적어 주세요."></textarea>
     <div class="row">
@@ -1374,7 +1378,7 @@ $("installHelpClose").onclick = () => $("installHelp").classList.add("hidden");
 // 📚 책 서평 (네이버 블로그용) — 쿠팡 리뷰와 완전히 따로 동작
 // =====================================================================
 const BK_DRAFT = "review-helper-book-draft", BK_LIB = "review-helper-books", APP_KEY = "review-helper-app";
-const BK_FIELDS = ["bkTitle","bkAuthor","bkNote","bkTone","bkLen","bkQuotes","bkIntro","bkReader","bkBlog","bkKeyword"];
+const BK_FIELDS = ["bkTitle","bkAuthor","bkNote","bkTone","bkLen","bkQuotes","bkIntro","bkReader","bkBlog","bkKeyword","bkRead","bkOne"];
 const BV = (id) => $(id).value.trim();
 const bkArr = (v) => Array.isArray(v) ? v : [];
 let bkCover = null, bkCoverImg = null, BA = null, BPOST = "", BTITLES = [], BTI = 0, bkTheme = 0, bkCards = [], bkCurId = null, bkCtl = null, bkBusy = false, bkSources = [];
@@ -1502,7 +1506,7 @@ ${JSON.stringify(BA)}
 ${bkNaverRules()}
 
 [쓰는 법]
-- 첫 줄: "제목: " 뒤에 블로그 제목 하나.
+- 첫 줄: "제목: " 뒤에 블로그 제목 하나. 그 바로 밑에 책 정보(제목·저자·읽은날·한줄평)는 앱이 넣으니 쓰지 말고 바로 도입 문단부터 쓰세요.
 - 소제목은 줄 맨 앞에 "## "를 붙여 한 줄로. 추천 구성(4~6개로 골라 쓰기): 이 책을 고른 이유 / 책 소개(저자·배경) / 어떤 이야기인가(핵심 내용) / 마음에 남은 문장 / 내 삶에 적용해 본 것 / 아쉬운 점 / 이런 분께 권해요.
 - 마무리는 소제목 없이 2~3문장으로, 글쓴이의 한 줄 평으로 끝내세요.
 - 인용은 줄 맨 앞에 "> "를 붙이고 바로 다음 줄에 출처를 쓰세요(예: (『데미안』, 123쪽) — 쪽수를 모르면 책 제목만).
@@ -1604,6 +1608,7 @@ ${base}` : bkWritePrompt();
   try {
     const r = await bkCall(prompt, { signal: bkCtl.signal, effort: base ? "medium" : "high", onText: (t) => { BPOST = t; bkRenderPost(); } });
     BPOST = r.text.trim().split("\n").filter(l => !l.trim().startsWith("✍")).map(l => l.trim() ? bkNoSeopyeong(l) : l).join("\n").replace(/\n{3,}/g, "\n\n");
+    BPOST = bkWithInfo(BPOST);
     if ($("bkGift").checked && !BPOST.includes("제공받아")){ const ls = BPOST.split("\n"); const at = ls[0]?.startsWith("제목:") ? 1 : 0; ls.splice(at, 0, BK_GIFT_LINE, ""); BPOST = ls.join("\n"); }
     bkRenderPost();
     if (bkCurId) bkSaveLib(true);
@@ -1633,6 +1638,19 @@ function bkCleanTitle(t){ return String(t || "").replace(BK_LABEL_RE, "").replac
 function bkCleanTags(l){ return l.split(/\s+/).filter(w => !(w.startsWith("#") && /서평|후기|독후감|리뷰/.test(w))).join(" "); }
 function bkNoSeopyeong(l){ const t = String(l || ""); if (/^\s*제목:/.test(t)) return "제목: " + bkCleanTitle(t.replace(/^\s*제목:/, ""));
   if (/^#\S/.test(t.trim()) && (t.match(/#/g) || []).length > 2) return bkCleanTags(t.trim()); return t; }
+// 글 맨 앞(제목 바로 밑) 책 정보: 제목 #책제목 / 저자 / 읽은날 / 한줄평 — 앱이 직접 넣음
+const BK_INFO_RE = /^(제목|저자|읽은\s?날|한줄평)\s*:/;
+function bkInfoLines(){
+  const t = BA?.identified || {}, title = (BV("bkTitle") || t.title || "").replace(/\s+/g, ""), author = BV("bkAuthor") || t.author || "";
+  const rd = BV("bkRead").match(/^(\d{4})-(\d{2})$/), one = BV("bkOne") || BA?.oneLine || "";
+  return [title && `제목: #${title}`, author && `저자: ${author}`, rd && `읽은날: ${rd[1]}년 ${+rd[2]}월`, one && `한줄평: ${one}`].filter(Boolean);
+}
+function bkWithInfo(post){
+  const ls = post.split("\n"), head = ls[0]?.startsWith("제목:") ? [ls.shift()] : [];
+  while (ls.length && (!ls[0].trim() || BK_INFO_RE.test(ls[0].trim()))) ls.shift(); // 예전 책 정보는 지우고 새로
+  const info = bkInfoLines(); if (!info.length) return head.concat(ls).join("\n");
+  return head.concat(info.flatMap(l => [l, ""]), ls).join("\n");
+}
 function bkParsePost(){
   const lines = BPOST.split("\n"); let title = ""; if (lines[0]?.startsWith("제목:")) title = lines.shift().slice(3).trim();
   const seen = new Set();
