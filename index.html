@@ -1670,7 +1670,7 @@ function bkRenderPost(){
   for (const b of bkBlocks(lines)){
     if (b.t === "p"){ para.push(b.x); continue; }
     flush();
-    if (b.t === "h") h += `<h3>${b.n}. ${bkInline(b.x)}</h3>`;
+    if (b.t === "h") h += `<h3>${bkInline(b.x)}</h3>`;
     else if (b.t === "img"){ const c = bkCards.find(c => c.key === b.k);
       h += c ? `<figure><img alt="${escapeHtml(c.name)}" src="${c.cv.toDataURL("image/jpeg", .82)}"><figcaption>${escapeHtml(c.name)} 이미지 자리</figcaption></figure>` : `<p class="ph">${escapeHtml(b.x)}</p>`; }
     else if (b.t === "q") h += `<blockquote>${bkInline(b.x)}</blockquote>`;
@@ -1710,7 +1710,7 @@ function bkToPlain(){
     if (b.t === "tags") continue; // 태그는 '태그만 복사'로
     if (b.t === "gap"){ if (o[o.length - 1] !== "") o.push(""); continue; }
     const x = b.x.replace(/\*\*(.+?)\*\*/g, "$1");
-    o.push(b.t === "h" ? `${b.n}. ${x}` : b.t === "q" ? `“${x}”` : x); if (b.t === "h") o.push("");
+    o.push(b.t === "h" ? x : b.t === "q" ? `“${x}”` : x); if (b.t === "h") o.push("");
   }
   return o.join("\n").replace(/\n{3,}/g, "\n\n").trim();
 }
@@ -1719,7 +1719,7 @@ function bkToHtml(){
   for (const b of bkBlocks(lines)){
     if (b.t === "tags") continue; // 태그는 '태그만 복사'로
     if (b.t === "gap") h += "<p><br></p>";
-    else if (b.t === "h") h += `<p><span style="font-size:19px"><b>${b.n}. ${bkInline(b.x)}</b></span></p>`;
+    else if (b.t === "h") h += `<p><span style="font-size:19px"><b>${bkInline(b.x)}</b></span></p>`;
     else if (b.t === "img") h += `<p style="text-align:center;color:#888">${escapeHtml(b.x)}</p>`;
     else if (b.t === "q") h += `<blockquote><p>“${bkInline(b.x)}”</p></blockquote>`;
     else h += `<p>${bkInline(b.x)}</p>`;
